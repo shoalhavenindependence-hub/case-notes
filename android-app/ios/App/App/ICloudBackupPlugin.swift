@@ -5,6 +5,7 @@ import Foundation
 /// Writes two files to iCloud Drive › Case Note Keeper (visible in the Files app):
 ///   "Case Note Keeper backup.json"  everything the app needs to restore notes on a new iPhone
 ///   "All case notes.csv"            a spreadsheet of every note, to open in Numbers or Excel
+///   "<Client>.csv"                  one spreadsheet per client (like the Google Drive backup)
 @objc(ICloudBackupPlugin)
 public class ICloudBackupPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "ICloudBackupPlugin"
@@ -44,11 +45,34 @@ public class ICloudBackupPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func save(_ call: CAPPluginCall) {
         let json = call.getString("json") ?? ""
         let csv = call.getString("csv") ?? ""
+        let sheets = call.getArray("sheets", JSObject.self) ?? []
         queue.async {
             guard let dir = self.folder() else { call.reject(Self.offMessage); return }
             do {
                 if !json.isEmpty { try self.write(json, to: dir.appendingPathComponent(Self.backupName)) }
                 if !csv.isEmpty { try self.write(csv, to: dir.appendingPathComponent(Self.sheetName)) }
+                // Per-client spreadsheets; remove ones for clients that no longer have notes.
+                var keep = Set<String>([Self.sheetName])
+                for sheet in sheets {
+                    guard let name = sheet["name"] as? String, let text = sheet["csv"] as? String else { continue }
+                    var safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t")).joined(separator: "-")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    while safe.hasPrefix(".") { safe.removeFirst() }
+                    if safe.isEmpty { safe = "Client" }
+                    var file = safe + ".csv"
+                    var i = 2
+                    while keep.contains(file) { file = safe + " (\(i)).csv"; i += 1 }
+                    keep.insert(file)
+                    try self.write(text, to: dir.appendingPathComponent(file))
+                }
+                if !sheets.isEmpty, let items = try? FileManager.default.contentsOfDirectory(atPath: dir.path) {
+                    for item in items where item.hasSuffix(".csv") && !keep.contains(item) {
+                        let url = dir.appendingPathComponent(item)
+                        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: nil) { u in
+                            try? FileManager.default.removeItem(at: u)
+                        }
+                    }
+                }
                 call.resolve()
             } catch {
                 call.reject("The iCloud backup didn't save: \(error.localizedDescription)")

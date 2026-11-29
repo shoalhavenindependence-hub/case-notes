@@ -266,7 +266,7 @@ sub("      if(NSR){ const r = await NSR.start({language:'en-AU', maxResults:1, p
 sub("""    <div class="pad" id="drivePanel">
       <h2>Back up notes to Google Drive</h2>""", """    <div class="pad" id="icloudPanel" hidden style="margin-bottom:16px">
       <h2>iCloud backup</h2>
-      <p class="hint">Your notes back up to your iCloud automatically, with no sign-in. If you get a new iPhone, sign in with the same Apple account and your notes come back when you open the app. There’s also a spreadsheet of all your notes in the Files app, in iCloud Drive › Case Note Keeper.</p>
+      <p class="hint">Your notes back up to your iCloud automatically, with no sign-in. If you get a new iPhone, sign in with the same Apple account and your notes come back when you open the app. There are also spreadsheets in the Files app, in iCloud Drive › Case Note Keeper: one for each client, plus one with all your notes.</p>
       <p class="hint" id="icloudStatus">Checking iCloud…</p>
     </div>
     <div class="pad" id="drivePanel">
@@ -295,8 +295,15 @@ sub("  clients=ls.get('local:clients',[]); notes=ls.get('local:notes',[]).sort((
       const rows=[['Client','Date','Time','Case note','Last edited']].concat(ns.slice().sort((a,b)=>a.createdAt-b.createdAt).map(n=>[
         names.get(n.clientId)||n.clientName||'', fmtDate.format(n.createdAt), fmtTime.format(n.createdAt), n.text,
         n.editedAt ? fmtTime.format(n.editedAt)+' '+fmtDate.format(n.editedAt) : '']));
-      const csv='\\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\\r\\n');
-      try{ await ICloud.save({json:JSON.stringify({v:1,savedAt:Date.now(),clients:cs,notes:ns}), csv}); rawSet('icloudLast',Date.now()); rawSet('icloudErr',''); }
+      const toCsv=rs=>'\\ufeff'+rs.map(r=>r.map(cell).join(',')).join('\\r\\n');
+      const csv=toCsv(rows);
+      // One spreadsheet per client too, like the Google Drive backup.
+      const byClient=new Map();
+      ns.slice().sort((a,b)=>a.createdAt-b.createdAt).forEach(n=>{ const who=names.get(n.clientId)||n.clientName||'No client';
+        if(!byClient.has(who)) byClient.set(who,[['Date','Time','Case note','Last edited']]);
+        byClient.get(who).push([fmtDate.format(n.createdAt), fmtTime.format(n.createdAt), n.text, n.editedAt ? fmtTime.format(n.editedAt)+' '+fmtDate.format(n.editedAt) : '']); });
+      const sheets=[...byClient].map(([name,rs])=>({name, csv:toCsv(rs)}));
+      try{ await ICloud.save({json:JSON.stringify({v:1,savedAt:Date.now(),clients:cs,notes:ns}), csv, sheets}); rawSet('icloudLast',Date.now()); rawSet('icloudErr',''); }
       catch(e){ rawSet('icloudErr', (e&&e.message)||'Not backing up to iCloud right now.'); }
       status();
     }
