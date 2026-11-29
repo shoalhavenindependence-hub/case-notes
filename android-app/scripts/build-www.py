@@ -64,7 +64,7 @@ sub('<div class="toast" id="toast" hidden></div>', """<div class="toast" id="toa
 </div>""")
 
 # --- the reminder banner follows Google sign-in instead of the Apps Script link ---
-sub("if(notes.length && !drive){", "if(notes.length && GD && !gOn){")
+sub("if(notes.length && !drive){", "if(notes.length && GD && !gOn && !(IOS_ICLOUD() && ls.get('icloudLast',0) && !ls.get('icloudErr',''))){")
 
 # --- dictation on Android (2026-11-15, version 52): the app's own Dictation plugin keeps listening
 #     through pauses by itself; here it is dressed up as Chrome's speech recognition, so the Play app
@@ -275,6 +275,7 @@ sub("  clients=ls.get('local:clients',[]); notes=ls.get('local:notes',[]).sort((
 """  clients=ls.get('local:clients',[]); notes=ls.get('local:notes',[]).sort((a,b)=>b.createdAt-a.createdAt); ready=true;
 
   /* ---------- iCloud backup (iPhone app) ---------- */
+  function IOS_ICLOUD(){ const C=window.Capacitor; return !!(C && C.getPlatform && C.getPlatform()==='ios'); }
   // Every change to clients or notes is copied to the phone's own iCloud. On a new iPhone with no notes yet,
   // the backup is brought back automatically.
   (function(){
@@ -303,7 +304,7 @@ sub("  clients=ls.get('local:clients',[]); notes=ls.get('local:notes',[]).sort((
         if(!byClient.has(who)) byClient.set(who,[['Date','Time','Case note','Last edited']]);
         byClient.get(who).push([fmtDate.format(n.createdAt), fmtTime.format(n.createdAt), n.text, n.editedAt ? fmtTime.format(n.editedAt)+' '+fmtDate.format(n.editedAt) : '']); });
       const sheets=[...byClient].map(([name,rs])=>({name, csv:toCsv(rs)}));
-      try{ await ICloud.save({json:JSON.stringify({v:1,savedAt:Date.now(),clients:cs,notes:ns}), csv, sheets}); rawSet('icloudLast',Date.now()); rawSet('icloudErr',''); }
+      try{ await ICloud.save({json:JSON.stringify({v:1,savedAt:Date.now(),clients:cs,notes:ns}), csv, sheets}); rawSet('icloudLast',Date.now()); rawSet('icloudErr',''); $('storeBanner').hidden=true; }
       catch(e){ rawSet('icloudErr', (e&&e.message)||'Not backing up to iCloud right now.'); }
       status();
     }

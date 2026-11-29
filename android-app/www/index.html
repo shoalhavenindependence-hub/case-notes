@@ -1012,6 +1012,7 @@ const SR = DictationNative ? AndroidSR : IosNSR ? IosSR : (window.SpeechRecognit
   clients=ls.get('local:clients',[]); notes=ls.get('local:notes',[]).sort((a,b)=>b.createdAt-a.createdAt); ready=true;
 
   /* ---------- iCloud backup (iPhone app) ---------- */
+  function IOS_ICLOUD(){ const C=window.Capacitor; return !!(C && C.getPlatform && C.getPlatform()==='ios'); }
   // Every change to clients or notes is copied to the phone's own iCloud. On a new iPhone with no notes yet,
   // the backup is brought back automatically.
   (function(){
@@ -1040,7 +1041,7 @@ const SR = DictationNative ? AndroidSR : IosNSR ? IosSR : (window.SpeechRecognit
         if(!byClient.has(who)) byClient.set(who,[['Date','Time','Case note','Last edited']]);
         byClient.get(who).push([fmtDate.format(n.createdAt), fmtTime.format(n.createdAt), n.text, n.editedAt ? fmtTime.format(n.editedAt)+' '+fmtDate.format(n.editedAt) : '']); });
       const sheets=[...byClient].map(([name,rs])=>({name, csv:toCsv(rs)}));
-      try{ await ICloud.save({json:JSON.stringify({v:1,savedAt:Date.now(),clients:cs,notes:ns}), csv, sheets}); rawSet('icloudLast',Date.now()); rawSet('icloudErr',''); }
+      try{ await ICloud.save({json:JSON.stringify({v:1,savedAt:Date.now(),clients:cs,notes:ns}), csv, sheets}); rawSet('icloudLast',Date.now()); rawSet('icloudErr',''); $('storeBanner').hidden=true; }
       catch(e){ rawSet('icloudErr', (e&&e.message)||'Not backing up to iCloud right now.'); }
       status();
     }
@@ -1243,7 +1244,7 @@ const SR = DictationNative ? AndroidSR : IosNSR ? IosSR : (window.SpeechRecognit
     async deleteNote(id){ ls.set('local:notes',ls.get('local:notes',[]).filter(x=>x.id!==id)); gDirty((notes.find(x=>x.id===id)||{}).clientId); },
   };
   try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch{}
-  if(notes.length && GD && !gOn){ const b=$('storeBanner'); b.hidden=false; b.textContent='Your notes are only on this phone. Tap here to back them up to Google Drive.'; b.onclick=()=>{ b.hidden=true; showTab('history'); }; }
+  if(notes.length && GD && !gOn && !(IOS_ICLOUD() && ls.get('icloudLast',0) && !ls.get('icloudErr',''))){ const b=$('storeBanner'); b.hidden=false; b.textContent='Your notes are only on this phone. Tap here to back them up to Google Drive.'; b.onclick=()=>{ b.hidden=true; showTab('history'); }; }
   /* ---------- fingerprint lock ---------- */
   // Play Store app: Android's own fingerprint/PIN prompt (AppLock plugin).
   // Web app: a passkey on this phone, which Android unlocks with fingerprint or screen lock.
