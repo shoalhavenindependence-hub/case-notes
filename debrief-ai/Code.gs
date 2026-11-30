@@ -13,6 +13,13 @@
  *   Add Script Property GOOGLE_TTS_KEY = an API key from a Google Cloud project with the
  *   Text-to-Speech API turned on. Optional CARLA_VOICE changes the voice (default below).
  *   Without the key, the app uses the phone's own voice.
+ *
+ * Free and Pro plans (apps that send plan: 1; older app versions keep the old limits):
+ *   Free: FREE_TIDY_LIMIT Tidy ups and FREE_CHAT_LIMIT Carla chats a month, no incident reports.
+ *   Pro: unlimited Tidy ups (up to TIDY_MONTHLY_LIMIT), Carla up to MONTHLY_LIMIT messages, incident reports.
+ *   A phone is Pro if it is a founding member (free for one year) or has a pro_<device> property.
+ *   For testing, add Script Property PRO_TEST_CODE = a word of your choice. Typing that word in the
+ *   app's "Upgrade to Pro" screen switches Pro on for that phone (and off again).
  */
 
 // Carla's model. To try another one, add Script Property CARLA_MODEL = claude-haiku-5-5 (or
@@ -21,6 +28,9 @@ const DEFAULT_MODEL = 'claude-opus-5-5';
 const MONTHLY_LIMIT = 200;            // messages per phone per month (about 20 chats)
 const FOUNDER_LIMIT = 50;             // first 50 iPhones and first 50 Android phones: free for one year
 const DAILY_LIMIT_ALL = 2000;         // messages per day across every phone, to cap spend
+const FREE_TIDY_LIMIT = 20;           // Free plan: Tidy ups per phone per month
+const FREE_CHAT_LIMIT = 3;            // Free plan: Carla chats per phone per month
+const FOUNDERS_FROM = '2026-11-29';   // founders who joined before join dates were kept count their year from here
 const CARLA_VOICE = 'en-AU-Chirp3-HD-Aoede';  // a calm Australian voice; override with the CARLA_VOICE property
 
 const SYSTEM = [
@@ -71,6 +81,8 @@ function doPost(e) {
     if (req.action === 'ping') return out_({ok: true});
     const device = String(req.device || '').slice(0, 64);
     if (req.action === 'founder') return out_(founder_(device, String(req.platform || '')));
+    if (req.action === 'plan') return out_(device ? planInfo_(device) : {error: 'bad_request'});
+    if (req.action === 'testpro') return out_(testPro_(device, String(req.code || ''), req.on !== false));
     if (req.action === 'speak') {
       const say = String(req.text || '').slice(0, 1500);
       if (!device || !say) return out_({error: 'bad_request'});
@@ -78,9 +90,19 @@ function doPost(e) {
       const audio = synth_(say);
       return out_(audio ? {audio: audio} : {error: 'no_voice'});
     }
-    if (req.action === 'tidy') return out_(tidy_(device, String(req.text || '').slice(0, 6000)));
+    const plans = req.plan === 1;     // this app version knows about Free and Pro
+    if (req.action === 'tidy') {
+      const r = tidy_(device, String(req.text || '').slice(0, 6000), plans);
+      if (plans && device) r.plan = planInfo_(device);
+      return out_(r);
+    }
     const messages = req.messages;
     if (!device || !Array.isArray(messages) || !messages.length || messages.length > 80) return out_({error: 'bad_request'});
+    if (plans && !isPro_(device)) {
+      // Free plan: no incident reports, and FREE_CHAT_LIMIT chats a month (a chat counts once, on its first message).
+      if (req.mode === 'report') return out_({error: 'pro', plan: planInfo_(device)});
+      if (!startChat_(device, String(req.chat || '').slice(0, 40))) return out_({error: 'free_limit', plan: planInfo_(device)});
+    }
     if (!underLimits_(device)) return out_({error: 'limit'});
 
     const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
@@ -120,7 +142,8 @@ function doPost(e) {
     // The app keeps the full assistant turn (including any thinking blocks) and sends it back unchanged next time.
     // Only the words outside the report are read aloud.
     const spoken = text.replace(/<report>[\s\S]*?(<\/report>|$)/, ' ').trim();
-    return out_({text: text, content: body.content, mode: report ? 'report' : 'chat', audio: req.voice && spoken ? synth_(spoken) : null});
+    return out_({text: text, content: body.content, mode: report ? 'report' : 'chat', audio: req.voice && spoken ? synth_(spoken) : null,
+      plan: plans ? planInfo_(device) : undefined});
   } catch (err) {
     return out_({error: 'server'});
   }
@@ -144,7 +167,7 @@ const TIDY_SYSTEM = [
   'Reply with the tidied text only.'
 ].join('\n');
 
-function tidy_(device, text) {
+function tidy_(device, text, plans) {
   if (!device || !text.trim()) return {error: 'bad_request'};
   const props = PropertiesService.getScriptProperties();
   const key = props.getProperty('ANTHROPIC_API_KEY');
@@ -158,6 +181,7 @@ function tidy_(device, text) {
     const dKey = 'day_' + day, tKey = 'm_' + month + '_tidy_' + device;
     const dCount = Number(props.getProperty(dKey) || 0), tCount = Number(props.getProperty(tKey) || 0);
     if (dCount >= DAILY_LIMIT_ALL || tCount >= TIDY_MONTHLY_LIMIT) return {error: 'limit'};
+    if (plans && tCount >= FREE_TIDY_LIMIT && !isPro_(device)) return {error: 'free_limit'};
     props.setProperty(dKey, String(dCount + 1));
     props.setProperty(tKey, String(tCount + 1));
   } finally {
@@ -259,9 +283,78 @@ function founder_(device, platform) {
     const count = Number(props.getProperty('founders_' + platform) || 0);
     if (count >= FOUNDER_LIMIT) return {founder: false};
     props.setProperty('founders_' + platform, String(count + 1));
-    props.setProperty('f_' + device, platform + ':' + (count + 1));
+    // platform:number:join date. The join date starts the founder's free year of Pro.
+    props.setProperty('f_' + device, platform + ':' + (count + 1) + ':' + Utilities.formatDate(new Date(), 'Australia/Sydney', 'yyyy-MM-dd'));
     return {founder: true, number: count + 1};
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- Free and Pro plans ----------
+
+function month_() { return Utilities.formatDate(new Date(), 'Australia/Sydney', 'yyyy-MM'); }
+
+/** When this phone's Pro ends ('' for no end date), or null if it isn't Pro. */
+function proUntil_(device) {
+  const props = PropertiesService.getScriptProperties();
+  const today = Utilities.formatDate(new Date(), 'Australia/Sydney', 'yyyy-MM-dd');
+  // Paid or test Pro: pro_<device> = 'test', or the last day of the paid period (yyyy-MM-dd).
+  const paid = props.getProperty('pro_' + device);
+  if (paid === 'test') return '';
+  if (paid && paid >= today) return paid;
+  // Founding members: Pro free for one year from joining.
+  const f = props.getProperty('f_' + device);
+  if (f) {
+    const joined = f.split(':')[2] || FOUNDERS_FROM;
+    const end = (Number(joined.slice(0, 4)) + 1) + joined.slice(4);
+    if (end > today) return end;
+  }
+  return null;
+}
+
+function isPro_(device) { return proUntil_(device) !== null; }
+
+function chatIds_(device) {
+  const v = PropertiesService.getScriptProperties().getProperty('m_' + month_() + '_chats_' + device);
+  return v ? v.split(',') : [];
+}
+
+/** Counts a new Free-plan chat. False if this month's free chats are used up (an open chat can carry on). */
+function startChat_(device, chat) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const ids = chatIds_(device);
+    if (chat && ids.indexOf(chat) >= 0) return true;
+    if (ids.length >= FREE_CHAT_LIMIT) return false;
+    ids.push(chat || ('x' + ids.length));
+    PropertiesService.getScriptProperties().setProperty('m_' + month_() + '_chats_' + device, ids.join(','));
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** What the app shows on its plan card. */
+function planInfo_(device) {
+  const props = PropertiesService.getScriptProperties();
+  const until = proUntil_(device);
+  const f = props.getProperty('f_' + device);
+  const tidyUsed = Number(props.getProperty('m_' + month_() + '_tidy_' + device) || 0);
+  const info = {plan: until === null ? 'free' : 'pro', until: until || '', founder: f ? Number(f.split(':')[1]) : 0,
+    test: props.getProperty('pro_' + device) === 'test', tidyUsed: tidyUsed, chatsUsed: chatIds_(device).length};
+  if (until === null) { info.tidyLimit = FREE_TIDY_LIMIT; info.chatLimit = FREE_CHAT_LIMIT; }
+  return info;
+}
+
+/** Testing only: switches Pro on or off for one phone, with the PRO_TEST_CODE script property as the password. */
+function testPro_(device, code, on) {
+  const props = PropertiesService.getScriptProperties();
+  const want = (props.getProperty('PRO_TEST_CODE') || '').trim();
+  if (!device) return {error: 'bad_request'};
+  if (!want) return {error: 'no_test_code'};
+  if (code.trim().toLowerCase() !== want.toLowerCase()) return {error: 'wrong_code'};
+  if (on) props.setProperty('pro_' + device, 'test'); else props.deleteProperty('pro_' + device);
+  return planInfo_(device);
 }

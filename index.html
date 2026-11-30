@@ -136,6 +136,17 @@ html.locked .wrap{visibility:hidden}
 .count{font-family:var(--mono);font-size:.8rem;color:var(--muted);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--card-ink);color:var(--on-ink);padding:10px 16px;border-radius:10px;font-weight:700;z-index:20;max-width:90vw}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
+/* Free and Pro */
+.pro-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font:800 .7rem var(--body);letter-spacing:.06em;vertical-align:middle;background:var(--accent-ink);color:var(--accent)}
+html.is-pro .pro-tag{display:none}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.plan{--ink:var(--card-ink);--muted:var(--card-muted);color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.plan.pro{border-color:var(--accent);background:var(--accent-soft)}
+.plan h3{font-family:var(--display);font-weight:800;font-size:1.05rem;margin:0}
+.plan .price{font-weight:700;font-size:.9rem;color:var(--muted)}
+.plan ul{margin:4px 0 0;padding-left:18px;font-size:.88rem;display:flex;flex-direction:column;gap:3px}
+.pro-why{font-weight:700;margin:0}
+@media (max-width:380px){.plans{grid-template-columns:1fr}}
 </style>
 <script>try{ if(JSON.parse(localStorage.getItem('lockOn'))) document.documentElement.classList.add('locked'); }catch(e){}</script>
 </head>
@@ -198,7 +209,7 @@ html.locked .wrap{visibility:hidden}
 
     <div class="debrief">
       <p>Did something happen on shift? Carla can help you write it up</p>
-      <button class="btn primary" id="reportBtn">📝 Write incident report</button>
+      <button class="btn primary" id="reportBtn">📝 Write incident report<span class="pro-tag">PRO</span></button>
     </div>
 
     <div class="debrief">
@@ -243,6 +254,11 @@ html.locked .wrap{visibility:hidden}
       </div>
       <p class="hint">Tap a client to see their notes, rename them or hide them.</p>
       <div class="notes" id="clientList"></div>
+      <div class="pad" id="planPanel" style="margin-top:16px" hidden>
+        <h2 id="planTitle">Your plan</h2>
+        <p class="hint" id="planStatus"></p>
+        <div class="row"><button class="btn primary" id="planBtn">See Pro</button></div>
+      </div>
       <div class="pad" id="lockPanel" style="margin-top:16px">
         <h2>Fingerprint lock</h2>
         <p class="hint" id="lockStatus">Off. Turn this on and the app asks for your fingerprint (or your phone’s PIN) every time you open it, so nobody else can read your clients’ notes.</p>
@@ -287,7 +303,7 @@ html.locked .wrap{visibility:hidden}
     <div class="chat-tools">
       <button class="btn small" id="chatBreathe">Breathing exercise</button>
       <button class="btn small" id="chatHelp">Support lines</button>
-      <button class="btn small report-btn" id="chatReport" hidden>📝 Write incident report</button>
+      <button class="btn small report-btn" id="chatReport" hidden>📝 Write incident report<span class="pro-tag">PRO</span></button>
     </div>
     <p class="chat-status" id="chatStatus" aria-live="polite"></p>
     <form class="chat-input" id="chatForm">
@@ -295,6 +311,38 @@ html.locked .wrap{visibility:hidden}
       <button class="btn rec" id="chatTalk" type="button" hidden>🎤 Talk</button>
       <button class="btn primary" id="chatSend" type="submit">Send</button>
     </form>
+  </div>
+</div>
+<div class="chat" id="proScreen" hidden role="dialog" aria-modal="true" aria-labelledby="proTitle">
+  <div class="chatbox" style="overflow-y:auto">
+    <div class="chat-head">
+      <h2 id="proTitle">Case Note Keeper Pro</h2>
+      <button class="btn small" id="proClose">Not now</button>
+    </div>
+    <p class="pro-why" id="proWhy" hidden></p>
+    <div class="plans">
+      <div class="plan">
+        <h3>Free</h3>
+        <span class="price">Free forever</span>
+        <ul><li>Unlimited notes</li><li>Unlimited Dictate</li><li>Google Drive backup</li><li>20 Tidy ups a month</li><li>3 chats with Carla a month</li></ul>
+      </div>
+      <div class="plan pro">
+        <h3>Pro</h3>
+        <span class="price">US$3 a month</span>
+        <ul><li>Everything in Free</li><li>Unlimited Tidy ups</li><li>More chats with Carla</li><li>📝 Incident reports written with Carla</li></ul>
+      </div>
+    </div>
+    <p class="hint" id="proUsage"></p>
+    <button class="btn primary" id="proBuy" style="flex:none">Upgrade to Pro: US$3 a month</button>
+    <p class="hint" id="proBuyNote" hidden>Paying for Pro isn’t switched on yet. It’s coming soon in the Google Play and App Store versions of Case Note Keeper.</p>
+    <div class="pad" style="margin-top:8px">
+      <div class="label">Testing</div>
+      <p class="hint" id="proTestHint">Type your test code to switch Pro on for this phone.</p>
+      <div class="row">
+        <input type="text" id="proCode" placeholder="Test code" autocomplete="off" style="flex:1 1 140px">
+        <button class="btn small" id="proTestBtn">Switch Pro on</button>
+      </div>
+    </div>
   </div>
 </div>
 <div class="lock" id="lockScreen" hidden role="dialog" aria-modal="true" aria-labelledby="lockTitle">
@@ -448,7 +496,7 @@ html.locked .wrap{visibility:hidden}
     const CLOUD_VOICE = false;
     const AI_URL = 'https://script.google.com/macros/s/AKfycbwPSHKJf8ZYt2WWUzLKZ_OQOAK1qDTAj5k2uCR7PAlTIaX4XmFZ0XZA8JPIOt5b3GM0/exec';
     const NOTE_AI = 'Carla is an AI, not a person. Private and not saved: what you say is sent securely to Claude AI for a reply and is not kept in the app.';
-    let stage=0, told=false, incidentTold=false, listenAt=0, breathing=null, history=[], busy=false, reportMode=false, reportWarned=false, reportIntro=false;
+    let stage=0, told=false, incidentTold=false, listenAt=0, breathing=null, history=[], busy=false, reportMode=false, reportWarned=false, reportIntro=false, chatId='';
     const deviceId = (()=>{ let d=ls.get('deviceId',null); if(!d){ d=(crypto.randomUUID ? crypto.randomUUID() : uidGen()+uidGen()); ls.set('deviceId',d); } return d; })();
     // The note's "Tidy up" button uses the same AI script.
     window.CNK_AI = AI_URL ? {url:AI_URL, device:()=>deviceId} : null;
@@ -458,8 +506,9 @@ html.locked .wrap{visibility:hidden}
       if(last && last.role==='user') last.content += '\n\n'+raw; else history.push({role:'user', content:raw});
       busy=true; const t=add('…', 'bot', 'typing');
       try{
-        const res = await fetch(AI_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({device:deviceId, messages:history, voice:CLOUD_VOICE && Talk.on, mode:reportMode?'report':'chat'})});
+        const res = await fetch(AI_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({device:deviceId, messages:history, voice:CLOUD_VOICE && Talk.on, mode:reportMode?'report':'chat', plan:1, chat:chatId})});
         const r = await res.json();
+        if(r.plan) Plan.update(r.plan);
         if(!r.text) throw new Error(r.error||'empty');
         history.push({role:'assistant', content:r.content});
         if(reportMode && r.mode!=='report' && !reportWarned){ reportWarned=true; toast('Incident reports need the new version of the Carla script. Carla will still help, but may not lay it out as a report.'); }
@@ -475,6 +524,9 @@ html.locked .wrap{visibility:hidden}
         if(!reportMode && /incident report/i.test(r.text)) $('chatReport').hidden=false;
       }catch(e){
         t.remove();
+        // Free plan: incident reports are Pro, and chats with Carla run out after FREE_CHAT_LIMIT a month.
+        if(e && e.message==='pro'){ add('Incident reports are part of Case Note Keeper Pro. <button class="btn small report-btn" data-pro="report">See Pro</button>', 'bot', 'alert'); Plan.upsell('report'); return; }
+        if(e && e.message==='free_limit'){ add('You’ve used this month’s free chats with Carla. <button class="btn small report-btn" data-pro="chat">See Pro</button>\n\nHere’s a simpler reply in the meantime.', 'bot', 'alert'); reply(raw); return; }
         const why = e && e.message==='limit' ? 'You’ve reached this month’s Debrief limit, so here’s a simpler reply. ' : 'I couldn’t reach the AI just now (check your signal), so here’s a simpler reply. ';
         add(why+'I’ll pass this on to the AI with your next message.', 'bot', 'alert'); reply(raw);
       }finally{ busy=false; }
@@ -493,6 +545,7 @@ html.locked .wrap{visibility:hidden}
     }
     function startReport(){
       if(busy) return;
+      if(!Plan.allows('report')) return Plan.upsell('report');
       reportMode=true; $('chatReport').hidden=true;
       const ctx = noteContext();
       add('Please help me write an incident report for this.', 'me');
@@ -550,6 +603,9 @@ html.locked .wrap{visibility:hidden}
     }
     async function open(asReport){
       asReport = asReport===true && !!AI_URL;
+      if(asReport && !Plan.allows('report')) return Plan.upsell('report');
+      if(!asReport && AI_URL && !Plan.allows('chat')) return Plan.upsell('chat');
+      chatId = uidGen();
       stage=0; told=false; incidentTold=false; listenAt=0; history=[]; reportMode=asReport; reportIntro=asReport; $('chatReport').hidden=true; stopBreathing(); log().innerHTML=''; $('chatText').value='';
       if(AI_URL) $('debriefNote').textContent=NOTE_AI;
       $('debrief').hidden=false;
@@ -590,12 +646,86 @@ html.locked .wrap{visibility:hidden}
     $('reportBtn').addEventListener('click', ()=>open(true));
     $('debriefDone').addEventListener('click', close);
     $('chatReport').addEventListener('click', startReport);
+    log().addEventListener('click', e=>{ const b=e.target.closest('[data-pro]'); if(b) Plan.upsell(b.dataset.pro); });
     $('chatHelp').addEventListener('click', ()=>say('You don’t have to handle this alone. These are free and confidential:\n'+LINES+'\n\nA GP can also set up a mental health plan for subsidised counselling.'));
     $('chatBreathe').addEventListener('click', ()=>{ say('Let’s slow things down. Follow the circle: in for 4, hold for 4, out for 4, hold for 4. Three rounds.'); setTimeout(breathe, 900); });
     $('chatForm').addEventListener('submit', e=>{ e.preventDefault(); const v=$('chatText').value.trim(); if(!v) return; $('chatText').value=''; userSays(v); });
     $('chatText').addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('chatForm').requestSubmit(); } });
     Talk.init(userSays); if(CLOUD_VOICE) Talk.useVoice(voiceFor);
     return {open, close};
+  })();
+
+  /* ---------- Free and Pro plans ---------- */
+  // Free: unlimited notes and Dictate, 20 Tidy ups and 3 Carla chats a month, no incident reports.
+  // Pro (US$3 a month): unlimited Tidy ups, more Carla, incident reports. Founding members get Pro free for a year.
+  // The Carla script keeps the real count and has the final say; the app keeps a copy to show and to check first.
+  // Until the script knows about plans (no reply yet), nothing is blocked.
+  const Plan = (()=>{
+    let info = ls.get('plan', null), why = 'see';
+    const ai = () => window.CNK_AI;
+    const post = body => fetch(ai().url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({device:ai().device()},body))}).then(r=>r.json());
+    const pro = () => !!info && info.plan==='pro';
+    const fmtUntil = d => { try{ return new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'long',year:'numeric'}).format(new Date(d+'T12:00:00')); }catch(e){ return d; } };
+    const nextMonth = () => { const d=new Date(); return new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'long'}).format(new Date(d.getFullYear(), d.getMonth()+1, 1)); };
+    const left = (used, limit) => Math.max(0, (limit||0)-(used||0));
+    function usage(){
+      if(!info) return '';
+      if(pro()) return info.founder ? 'Thanks for being founding member number '+info.founder+'. Pro is free for you'+(info.until ? ' until '+fmtUntil(info.until) : '')+'.'
+        : info.test ? 'Pro is switched on for testing on this phone.' : info.until ? 'Pro is paid up until '+fmtUntil(info.until)+'.' : '';
+      return 'This month you have '+left(info.tidyUsed,info.tidyLimit)+' of '+info.tidyLimit+' Tidy ups and '+left(info.chatsUsed,info.chatLimit)+' of '+info.chatLimit+' chats with Carla left. They start again on '+nextMonth()+'.';
+    }
+    function show(){
+      document.documentElement.classList.toggle('is-pro', pro());
+      $('planPanel').hidden = !info;
+      if(!info) return;
+      $('planTitle').textContent = pro() ? 'Your plan: Pro ✓' : 'Your plan: Free';
+      $('planStatus').textContent = pro() ? usage() : usage()+' Incident reports are part of Pro.';
+      $('planBtn').textContent = pro() ? 'Pro details' : 'See Pro';
+      $('proUsage').textContent = usage();
+      $('proBuy').hidden = pro();
+      $('proTestHint').textContent = info.test ? 'Pro is on for testing. Type your test code to switch back to Free.' : 'Type your test code to switch Pro on for this phone.';
+      $('proTestBtn').textContent = info.test ? 'Switch back to Free' : 'Switch Pro on';
+    }
+    function update(r){ if(r && r.plan){ info=r; ls.set('plan',r); show(); } }
+    async function refresh(){ if(!ai() || navigator.onLine===false) return; try{ const r=await post({action:'plan'}); if(r.plan) update(r); }catch(e){} }
+    function allows(what){
+      if(!info || pro()) return true;
+      if(what==='report') return false;
+      if(what==='tidy') return (info.tidyUsed||0) < info.tidyLimit;
+      if(what==='chat') return (info.chatsUsed||0) < info.chatLimit;
+      return true;
+    }
+    const WHY = {
+      report: 'Incident reports are part of Pro. Carla asks the right questions and writes the report for you to check.',
+      tidy: 'You’ve used this month’s 20 free Tidy ups. You can still type and Dictate as many notes as you like.',
+      chat: 'You’ve used this month’s 3 free chats with Carla. Need to talk to someone now? Call Lifeline on <a href="tel:131114">13 11 14</a> (24 hours), or <a href="tel:000">000</a> in an emergency.'
+    };
+    function upsell(reason){
+      why = reason || 'see';
+      $('proWhy').hidden = !WHY[why]; $('proWhy').innerHTML = WHY[why] || '';
+      $('proBuyNote').hidden = true; $('proCode').value = '';
+      show(); $('proScreen').hidden = false;
+      refresh();
+    }
+    $('proClose').addEventListener('click', ()=>{ $('proScreen').hidden = true; });
+    $('planBtn').addEventListener('click', ()=>upsell('see'));
+    // Real payments come with the Google Play and App Store versions (their own billing). The web app can't take payment.
+    $('proBuy').addEventListener('click', ()=>{ $('proBuyNote').hidden = false; });
+    $('proTestBtn').addEventListener('click', async ()=>{
+      const code = $('proCode').value.trim(), b = $('proTestBtn');
+      if(!ai()){ toast('Pro needs the Carla AI script.'); return; }
+      if(!code){ toast('Type your test code first'); $('proCode').focus(); return; }
+      b.disabled = true;
+      try{
+        const r = await post({action:'testpro', code, on: !(info && info.test)});
+        if(r.plan){ update(r); toast(pro() ? 'Pro is on for this phone' : 'Back to Free on this phone'); if(pro() && why!=='see') $('proScreen').hidden = true; }
+        else toast(r.error==='wrong_code' ? 'That test code isn’t right' : r.error==='no_test_code' ? 'Add PRO_TEST_CODE to the Carla script first' : 'Couldn’t switch Pro ('+(r.error||'no reply')+'). Is the new Carla script deployed?');
+      }catch(e){ toast('Couldn’t reach the Carla script (check your signal)'); }
+      finally{ b.disabled = false; }
+    });
+    show(); refresh();
+    document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') refresh(); });
+    return {allows, upsell, update, refresh, isPro: pro};
   })();
 
   function showTab(t){
@@ -775,16 +905,19 @@ html.locked .wrap{visibility:hidden}
   $('tidyNote').addEventListener('click',async()=>{
     const ai=window.CNK_AI, box=$('noteText'), b=$('tidyNote');
     if(!ai || tidying) return;
+    if(!Plan.allows('tidy')){ Plan.upsell('tidy'); return; }
     if($('recBtn').classList.contains('on')) $('recBtn').click();   // finish dictating first
     const text=box.value.trim();
     if(!text){ toast('Nothing to tidy yet'); return; }
     if(navigator.onLine===false){ toast('Tidy up needs signal. Try again when you’re back online.'); return; }
     tidying=true; b.disabled=true; b.textContent='Tidying…';
     try{
-      const res=await fetch(ai.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'tidy',device:ai.device()||'',text})});
+      const res=await fetch(ai.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'tidy',device:ai.device()||'',text,plan:1})});
       const d=await res.json().catch(()=>null);
+      if(d && d.plan) Plan.update(d.plan);
       const t=(d && typeof d.text==='string') ? d.text.trim() : '';
-      if(box.value.trim()!==text){ toast('You changed the note while it was tidying, so it was left as it is.'); }
+      if(d && d.error==='free_limit') Plan.upsell('tidy');
+      else if(box.value.trim()!==text){ toast('You changed the note while it was tidying, so it was left as it is.'); }
       else if(t && t.length>text.length*0.4 && t.length<text.length*1.6+40){
         tidyBefore=box.value; box.value=t; box.dispatchEvent(new Event('input')); $('tidyUndo').hidden=false;
       } else {
