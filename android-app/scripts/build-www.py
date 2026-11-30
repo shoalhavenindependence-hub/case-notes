@@ -258,6 +258,20 @@ sub('''  showTab(ls.get('tab','log'));
   }, false);
 ''')
 
+# --- incident reports: save to Google Drive with the Google sign-in (gReport in drive-sync.js) ---
+sub("rStatus(drive ? 'Saves as a Google Doc in the “Incident reports” folder in your Google Drive.'",
+    "rStatus(gOn ? 'Saves as a Google Doc in the “Incident reports” folder inside “Case Note Keeper” in your Google Drive.'")
+sub("if(!drive){ rStatus('Google Drive isn’t connected yet. Copy or email the report for now, then connect Google Drive on the History tab (“Back up notes to Google Drive”).'); return; }",
+    "if(!gOn){ rStatus('Google Drive isn’t connected yet. Copy or email the report for now, then tap Connect Google Drive on the History tab.'); return; }")
+sub("const r = await callDrive(drive, {action:'report', report:{id:draft.id, client:draft.client, ts:draft.ts, text:v}});",
+    "const r = await gReport({id:draft.id, client:draft.client, ts:draft.ts, text:v});")
+sub("rStatus(err && err.message==='wrong_secret' ? 'Google Drive turned down the secret word. Check it on the History tab.' : 'Not saved.",
+    "rStatus(err && err.status===403 ? 'Google Drive said no. Tap Disconnect, then Connect Google Drive again on the History tab.' : 'Not saved.")
+
+# --- Free and Pro: paying isn't in this version yet ---
+sub("Paying for Pro isn’t switched on yet. It’s coming soon in the Google Play and App Store versions of Case Note Keeper.",
+    "Paying for Pro isn’t switched on yet. It’s coming soon in an update.")
+
 # --- founding members: badge under the tabs, and the Carla script's URL ---
 s = s.replace("__FOUNDER_URL__", FOUNDER_URL)
 sub('  <div id="storeBanner" class="banner" hidden></div>', '  <div id="storeBanner" class="banner" hidden></div>\n  <p class="trial founder" id="founderNote" hidden></p>')
