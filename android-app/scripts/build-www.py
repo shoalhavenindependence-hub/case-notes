@@ -242,6 +242,43 @@ sub('''  showTab(ls.get('tab','log'));
   }, false);
 ''')
 
+# --- incident reports: save to Google Drive with the Google sign-in (gReport in drive-sync.js), as on Play v57.
+#     On iPhone, when Google Drive isn't connected, they save to iCloud Drive › Case Note Keeper › Incident reports instead. ---
+sub("    function driveButton(){",
+    "    function RIC(){ const C=window.Capacitor; return !gOn && !!(C && C.getPlatform && C.getPlatform()==='ios'); }\n    function driveButton(){")
+sub("b.textContent = !saved ? 'Save to Google Drive' : b.disabled ? 'Saved to Google Drive' : 'Save changes to Google Drive';",
+    "const where = RIC() ? 'iCloud Drive' : 'Google Drive';\n      b.textContent = !saved ? 'Save to '+where : b.disabled ? 'Saved to '+where : 'Save changes to '+where;")
+sub("rStatus(drive ? 'Saves as a Google Doc in the “Incident reports” folder in your Google Drive.'",
+    "rStatus(RIC() ? 'Saves in the Files app, in iCloud Drive › Case Note Keeper › Incident reports.' : gOn ? 'Saves as a Google Doc in the “Incident reports” folder inside “Case Note Keeper” in your Google Drive.'")
+sub("      if(!drive){ rStatus('Google Drive isn’t connected yet. Copy or email the report for now, then connect Google Drive on the History tab (“Back up notes to Google Drive”).'); return; }",
+    """      if(RIC()){
+        const b=$('reportDrive'); b.disabled=true; b.textContent='Saving…';
+        try{
+          const C=window.Capacitor, IC=(C.Plugins&&C.Plugins.ICloudBackup)||C.registerPlugin('ICloudBackup');
+          const d=new Date(draft.ts||Date.now()), p2=n=>String(n).padStart(2,'0');
+          const when=`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${d.getHours()%12||12}.${p2(d.getMinutes())} ${d.getHours()<12?'AM':'PM'}`;
+          const files=ls.get('iReports',{});
+          const r=await IC.saveReport({name:'Incident report - '+(draft.client?String(draft.client).slice(0,80)+' - ':'')+when, text:v, old:files[draft.id]||''});
+          files[draft.id]=r.file; ls.set('iReports',files);
+          draft.savedText=v; driveButton();
+          rStatus('Saved. Find it in the Files app: iCloud Drive › Case Note Keeper › Incident reports › “'+esc(r.file)+'”.');
+          toast('Incident report saved to iCloud Drive');
+        }catch(err){
+          b.disabled=false; driveButton();
+          rStatus(err && err.message ? esc(err.message)+' Your report is still here, and you can copy or email it.' : 'Not saved. Tap Save again. Your report is still here.');
+        }
+        return;
+      }
+      if(!gOn){ rStatus('Google Drive isn’t connected yet. Copy or email the report for now, then tap Connect Google Drive on the History tab.'); return; }""")
+sub("const r = await callDrive(drive, {action:'report', report:{id:draft.id, client:draft.client, ts:draft.ts, text:v}});",
+    "const r = await gReport({id:draft.id, client:draft.client, ts:draft.ts, text:v});")
+sub("rStatus(err && err.message==='wrong_secret' ? 'Google Drive turned down the secret word. Check it on the History tab.' : 'Not saved.",
+    "rStatus(err && err.status===403 ? 'Google Drive said no. Tap Disconnect, then Connect Google Drive again on the History tab.' : 'Not saved.")
+
+# --- Free and Pro: paying isn't in this version yet ---
+sub("Paying for Pro isn’t switched on yet. It’s coming soon in the Google Play and App Store versions of Case Note Keeper.",
+    "Paying for Pro isn’t switched on yet. It’s coming soon in an update.")
+
 # --- founding members: badge under the tabs, and the Carla script's URL ---
 s = s.replace("__FOUNDER_URL__", FOUNDER_URL)
 sub('  <div id="storeBanner" class="banner" hidden></div>', '  <div id="storeBanner" class="banner" hidden></div>\n  <p class="trial founder" id="founderNote" hidden></p>')

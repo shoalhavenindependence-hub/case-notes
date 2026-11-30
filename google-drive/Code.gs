@@ -8,6 +8,9 @@
  *   - an "All case notes" spreadsheet listing every note (the app uses it to
  *     keep edits and deletes in step)
  *
+ *   - an "Incident reports" folder inside it, with one Google Doc per incident
+ *     report saved from the app
+ *
  * Setup: change SECRET below to a word only you know, save, then run `setup`
  * once from the toolbar to give the script permission. Then
  * Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
@@ -21,20 +24,24 @@ const TIME_ZONE = 'Australia/Sydney';
 const SHEET_NAME = 'Notes';
 const HEADERS = ['Note ID', 'Date', 'Time', 'Client', 'Case note', 'Last edited', 'Sent to Drive', 'Timestamp'];
 const CLIENT_HEADERS = ['Date', 'Time', 'Case note', 'Last edited'];
+const REPORTS_FOLDER_NAME = 'Incident reports';
 
 /** Run this once from the editor (select "setup" then click Run) to grant access and file existing notes. */
 function setup() {
   getFolder_();
   getSheet_();
+  getReportsFolder_();
   rebuildAll();
   Logger.log('Your notes are in: ' + getFolder_().getUrl());
+  Logger.log('Incident reports go in: ' + getReportsFolder_().getUrl());
 }
 
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
     if (body.secret !== SECRET) return reply_({ ok: false, error: 'wrong_secret' });
-    if (body.action === 'ping') return reply_({ ok: true, folder: getFolder_().getUrl(), account: account_() });
+    if (body.action === 'ping') return reply_({ ok: true, folder: getFolder_().getUrl(), account: account_(), reports: true });
+    if (body.action === 'report') return reply_(saveReport_(body.report || {}));
 
     const sheet = getSheet_();
     const lock = LockService.getScriptLock();
@@ -175,6 +182,64 @@ function getClientBook_(name) {
   DriveApp.getFileById(book.getId()).moveTo(getFolder_());
   props.setProperty(key, book.getId());
   return book;
+}
+
+/* ---------- incident reports ---------- */
+
+/**
+ * Saves an incident report from the app as a Google Doc in the "Incident reports" folder.
+ * report: {id, client, ts, text}. Saving the same report again (after editing) updates the same Doc.
+ */
+function saveReport_(r) {
+  const text = String(r.text || '').trim();
+  if (!r.id || !text) return { ok: false, error: 'bad_request' };
+  const props = PropertiesService.getScriptProperties();
+  const key = 'REPORT_' + r.id;
+  let doc = null;
+  const id = props.getProperty(key);
+  if (id) { try { doc = DocumentApp.openById(id); } catch (e) { doc = null; } }
+  const when = Utilities.formatDate(r.ts ? new Date(Number(r.ts)) : new Date(), TIME_ZONE, 'yyyy-MM-dd h.mm a');
+  const name = 'Incident report - ' + (r.client ? String(r.client).slice(0, 80) + ' - ' : '') + when;
+  if (!doc) {
+    doc = DocumentApp.create(name);
+    DriveApp.getFileById(doc.getId()).moveTo(getReportsFolder_());
+    props.setProperty(key, doc.getId());
+  } else if (doc.getName() !== name) {
+    doc.setName(name);
+  }
+  writeReport_(doc.getBody(), text);
+  doc.saveAndClose();
+  return { ok: true, url: 'https://docs.google.com/document/d/' + doc.getId() + '/edit', name: name };
+}
+
+/** Lays the report out: the first line as a title, lines in capitals as headings, the rest as text. */
+function writeReport_(body, text) {
+  body.clear();
+  const lines = text.replace(/\r/g, '').split('\n');
+  let first = true;
+  lines.forEach(line => {
+    const t = line.trim();
+    if (first && t) {
+      body.appendParagraph(t).setHeading(DocumentApp.ParagraphHeading.TITLE);
+      first = false;
+    } else if (t && t.length <= 60 && /[A-Z]/.test(t) && t === t.toUpperCase() && !/[.:]$/.test(t)) {
+      body.appendParagraph(t).setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    } else {
+      body.appendParagraph(line).setHeading(DocumentApp.ParagraphHeading.NORMAL);
+    }
+  });
+  // A new Doc starts with one empty paragraph; drop it if it's still at the top.
+  const top = body.getChild(0);
+  if (body.getNumChildren() > 1 && top.getType() === DocumentApp.ElementType.PARAGRAPH && !top.asParagraph().getText()) top.removeFromParent();
+}
+
+function getReportsFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('REPORTS_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  const folder = getFolder_().createFolder(REPORTS_FOLDER_NAME);
+  props.setProperty('REPORTS_FOLDER_ID', folder.getId());
+  return folder;
 }
 
 /* ---------- folder and main spreadsheet ---------- */

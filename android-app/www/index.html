@@ -112,6 +112,15 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}
 .msg a{color:inherit;font-weight:700}
 .msg.typing{opacity:.7;font-style:italic}
 .chat-tools{display:flex;gap:8px;flex-wrap:wrap}
+.btn.report-btn{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.msg.report{max-width:100%;width:100%;display:flex;flex-direction:column;gap:8px;white-space:normal;border:1.5px solid var(--accent)}
+.msg.report .label{color:var(--muted)}
+.msg.report .btn.primary{flex:none}
+.report-view{z-index:35}
+.report-view textarea{flex:1;min-height:200px;resize:none;font-size:.95rem}
+.report-view .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.report-view .hint{margin:0}
+.report-view .hint a{color:inherit;font-weight:700}
 .chat-input{display:flex;gap:8px;align-items:flex-end}
 .chat-input textarea{flex:1;resize:none;min-height:48px;max-height:140px}
 .chat-input .btn{flex:none}
@@ -129,6 +138,17 @@ html.locked .wrap{visibility:hidden}
 .count{font-family:var(--mono);font-size:.8rem;color:var(--muted);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--card-ink);color:var(--on-ink);padding:10px 16px;border-radius:10px;font-weight:700;z-index:20;max-width:90vw}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
+/* Free and Pro */
+.pro-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font:800 .7rem var(--body);letter-spacing:.06em;vertical-align:middle;background:var(--accent-ink);color:var(--accent)}
+html.is-pro .pro-tag{display:none}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.plan{--ink:var(--card-ink);--muted:var(--card-muted);color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.plan.pro{border-color:var(--accent);background:var(--accent-soft)}
+.plan h3{font-family:var(--display);font-weight:800;font-size:1.05rem;margin:0}
+.plan .price{font-weight:700;font-size:.9rem;color:var(--muted)}
+.plan ul{margin:4px 0 0;padding-left:18px;font-size:.88rem;display:flex;flex-direction:column;gap:3px}
+.pro-why{font-weight:700;margin:0}
+@media (max-width:380px){.plans{grid-template-columns:1fr}}
 .paywall{position:fixed;inset:0;z-index:30;background:color-mix(in srgb,var(--card-ink) 55%,transparent);display:flex;align-items:flex-end;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .paycard{max-width:560px;width:100%}
 .trial{font-size:.85rem;color:var(--muted)}
@@ -195,6 +215,11 @@ html.locked .wrap{visibility:hidden}
     </div>
 
     <div class="debrief">
+      <p>Did something happen on shift? Carla can help you write it up</p>
+      <button class="btn primary" id="reportBtn">📝 Write incident report<span class="pro-tag">PRO</span></button>
+    </div>
+
+    <div class="debrief">
       <p>Need to offload? Talk to Carla your AI debrief agent</p>
       <button class="btn primary" id="debriefBtn">Talk to Carla</button>
     </div>
@@ -236,6 +261,11 @@ html.locked .wrap{visibility:hidden}
       </div>
       <p class="hint">Tap a client to see their notes, rename them or hide them.</p>
       <div class="notes" id="clientList"></div>
+      <div class="pad" id="planPanel" style="margin-top:16px" hidden>
+        <h2 id="planTitle">Your plan</h2>
+        <p class="hint" id="planStatus"></p>
+        <div class="row"><button class="btn primary" id="planBtn">See Pro</button></div>
+      </div>
       <div class="pad" id="lockPanel" style="margin-top:16px">
         <h2>Fingerprint lock</h2>
         <p class="hint" id="lockStatus">Off. Turn this on and the app asks for your fingerprint (or your phone’s PIN) every time you open it, so nobody else can read your clients’ notes.</p>
@@ -297,10 +327,12 @@ html.locked .wrap{visibility:hidden}
       <div><h2 id="debriefTitle">Carla</h2><p class="hint" id="debriefNote">Private. Nothing you type here leaves your phone or is saved.</p></div>
       <button class="btn small" id="debriefDone">Finish</button>
     </div>
+    <div class="row" id="finishAsk" hidden><span class="confirm">Your incident report isn’t saved yet. Close anyway? <button class="btn small danger" id="finishYes">Close</button><button class="btn small" id="finishNo">Keep</button></span></div>
     <div class="chat-log" id="chatLog" aria-live="polite"></div>
     <div class="chat-tools">
       <button class="btn small" id="chatBreathe">Breathing exercise</button>
       <button class="btn small" id="chatHelp">Support lines</button>
+      <button class="btn small report-btn" id="chatReport" hidden>📝 Write incident report<span class="pro-tag">PRO</span></button>
     </div>
     <p class="chat-status" id="chatStatus" aria-live="polite"></p>
     <form class="chat-input" id="chatForm">
@@ -308,6 +340,54 @@ html.locked .wrap{visibility:hidden}
       <button class="btn rec" id="chatTalk" type="button" hidden>🎤 Talk</button>
       <button class="btn primary" id="chatSend" type="submit">Send</button>
     </form>
+  </div>
+</div>
+<div class="chat" id="proScreen" hidden role="dialog" aria-modal="true" aria-labelledby="proTitle">
+  <div class="chatbox" style="overflow-y:auto">
+    <div class="chat-head">
+      <h2 id="proTitle">Case Note Keeper Pro</h2>
+      <button class="btn small" id="proClose">Not now</button>
+    </div>
+    <p class="pro-why" id="proWhy" hidden></p>
+    <div class="plans">
+      <div class="plan">
+        <h3>Free</h3>
+        <span class="price">Free forever</span>
+        <ul><li>Unlimited notes</li><li>Unlimited Dictate</li><li>Google Drive backup</li><li>20 Tidy ups a month</li><li>3 chats with Carla a month</li></ul>
+      </div>
+      <div class="plan pro">
+        <h3>Pro</h3>
+        <span class="price" id="proPrice">US$3 a month</span>
+        <ul><li>Everything in Free</li><li>Unlimited Tidy ups</li><li>More chats with Carla</li><li>📝 Incident reports written with Carla</li></ul>
+      </div>
+    </div>
+    <p class="hint" id="proUsage"></p>
+    <button class="btn primary" id="proBuy" style="flex:none">Upgrade to Pro: US$3 a month</button>
+    <p class="hint" id="proBuyNote" hidden>Paying for Pro isn’t switched on yet. It’s coming soon in an update.</p>
+    <div class="pad" style="margin-top:8px">
+      <div class="label">Testing</div>
+      <p class="hint" id="proTestHint">Type your test code to switch Pro on for this phone.</p>
+      <div class="row">
+        <input type="text" id="proCode" placeholder="Test code" autocomplete="off" style="flex:1 1 140px">
+        <button class="btn small" id="proTestBtn">Switch Pro on</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="chat report-view" id="reportView" hidden role="dialog" aria-modal="true" aria-labelledby="reportViewTitle">
+  <div class="chatbox">
+    <div class="chat-head">
+      <div><h2 id="reportViewTitle">Your incident report</h2><p class="hint">Check it and change anything that isn’t right. It isn’t saved until you tap Save.</p></div>
+      <button class="btn small" id="reportBack">‹ Back to Carla</button>
+    </div>
+    <textarea id="reportText" aria-label="Incident report"></textarea>
+    <p class="hint" id="reportStatus" aria-live="polite"></p>
+    <div class="row"><button class="btn primary" id="reportDrive">Save to Google Drive</button></div>
+    <div class="row">
+      <button class="btn small" id="reportCopy">Copy</button>
+      <button class="btn small" id="reportEmail">Email</button>
+      <button class="btn small" id="reportNote" hidden>Save to notes</button>
+    </div>
   </div>
 </div>
 <div class="lock" id="lockScreen" hidden role="dialog" aria-modal="true" aria-labelledby="lockTitle">
@@ -469,7 +549,7 @@ html.locked .wrap{visibility:hidden}
     const CLOUD_VOICE = false;
     const AI_URL = 'https://script.google.com/macros/s/AKfycbwPSHKJf8ZYt2WWUzLKZ_OQOAK1qDTAj5k2uCR7PAlTIaX4XmFZ0XZA8JPIOt5b3GM0/exec';
     const NOTE_AI = 'Carla is an AI, not a person. Private and not saved: what you say is sent securely to Claude AI for a reply and is not kept in the app.';
-    let stage=0, told=false, incidentTold=false, listenAt=0, breathing=null, history=[], busy=false;
+    let stage=0, told=false, incidentTold=false, listenAt=0, breathing=null, history=[], busy=false, reportMode=false, reportWarned=false, reportIntro=false, chatId='';
     const deviceId = (()=>{ let d=ls.get('deviceId',null); if(!d){ d=(crypto.randomUUID ? crypto.randomUUID() : uidGen()+uidGen()); ls.set('deviceId',d); } return d; })();
     // The note's "Tidy up" button uses the same AI script.
     window.CNK_AI = AI_URL ? {url:AI_URL, device:()=>deviceId} : null;
@@ -479,18 +559,133 @@ html.locked .wrap{visibility:hidden}
       if(last && last.role==='user') last.content += '\n\n'+raw; else history.push({role:'user', content:raw});
       busy=true; const t=add('…', 'bot', 'typing');
       try{
-        const res = await fetch(AI_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({device:deviceId, messages:history, voice:CLOUD_VOICE && Talk.on})});
+        const res = await fetch(AI_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({device:deviceId, messages:history, voice:CLOUD_VOICE && Talk.on, mode:reportMode?'report':'chat', plan:1, chat:chatId})});
         const r = await res.json();
+        if(r.plan) Plan.update(r.plan);
         if(!r.text) throw new Error(r.error||'empty');
         history.push({role:'assistant', content:r.content});
-        t.classList.remove('typing'); t.innerHTML=linkify(r.text); log().scrollTop=log().scrollHeight; Talk.heard(r.text, CLOUD_VOICE ? r.audio : null);
+        if(reportMode && r.mode!=='report' && !reportWarned){ reportWarned=true; toast('Incident reports need the new version of the Carla script. Carla will still help, but may not lay it out as a report.'); }
+        // A finished incident report comes back between <report> tags: show it in its own card to check, copy, email or save.
+        const m = r.text.match(/<report>([\s\S]*?)(?:<\/report>|$)/);
+        const before = m ? r.text.slice(0, m.index).trim() : r.text, after = m ? r.text.slice(m.index+m[0].length).trim() : '';
+        t.classList.remove('typing');
+        if(before) t.innerHTML=linkify(before); else t.remove();
+        if(m){ reportCard(m[1].trim()); if(after) add(linkify(after), 'bot'); }
+        log().scrollTop=log().scrollHeight;
+        const spoken=[before, after].filter(Boolean).join(' ');
+        // With the report on screen to edit, stop listening so talking nearby isn't sent to Carla.
+        if(m) Talk.stop(); else Talk.heard(spoken, CLOUD_VOICE ? r.audio : null);
+        if(!reportMode && /incident report/i.test(r.text)) $('chatReport').hidden=false;
       }catch(e){
         t.remove();
+        // Free plan: incident reports are Pro, and chats with Carla run out after FREE_CHAT_LIMIT a month.
+        if(e && e.message==='pro'){ add('Incident reports are part of Case Note Keeper Pro. <button class="btn small report-btn" data-pro="report">See Pro</button>', 'bot', 'alert'); Plan.upsell('report'); return; }
+        if(e && e.message==='free_limit'){ add('You’ve used this month’s free chats with Carla. <button class="btn small report-btn" data-pro="chat">See Pro</button>\n\nHere’s a simpler reply in the meantime.', 'bot', 'alert'); reply(raw); return; }
         const why = e && e.message==='limit' ? 'You’ve reached this month’s Debrief limit, so here’s a simpler reply. ' : 'I couldn’t reach the AI just now (check your signal), so here’s a simpler reply. ';
         add(why+'I’ll pass this on to the AI with your next message.', 'bot', 'alert'); reply(raw);
       }finally{ busy=false; }
     }
     const log = () => $('chatLog');
+    // The client picked on the Log screen, and their unsaved note and today's notes, to help Carla draft the report.
+    function noteContext(){
+      const c = clients.find(x=>x.id===selected); if(!c) return {client:null, text:''};
+      const today = dayKey(Date.now());
+      const parts = notes.filter(n=>n.clientId===c.id && dayKey(n.createdAt)===today).sort((a,b)=>a.createdAt-b.createdAt)
+        .map(n=>fmtTime.format(n.createdAt)+' '+fmtDate.format(n.createdAt)+': '+n.text);
+      const draft = $('noteText').value.trim(); if(draft) parts.push('Not saved yet: '+draft);
+      // Carla doesn't need names, so the client's name becomes "the client".
+      const strip = t => c.name.trim() ? t.split(c.name.trim()).join('the client') : t;
+      return {client:c, text: parts.length ? strip(parts.join('\n\n')) : ''};
+    }
+    function startReport(){
+      if(busy) return;
+      if(!Plan.allows('report')) return Plan.upsell('report');
+      reportMode=true; $('chatReport').hidden=true;
+      const ctx = noteContext();
+      add('Please help me write an incident report for this.', 'me');
+      const now = new Date();
+      askClaude('Please help me write an incident report for this. Today is '+fmtDate.format(now)+', '+fmtTime.format(now)+'.'
+        + (ctx.text ? '\n\n<case_notes>\n'+ctx.text+'\n</case_notes>' : ''));
+    }
+    // The draft report: shown on its own screen to check, edit, then save to the Incident reports folder in Google Drive.
+    let draft=null; // {id, text, ts, client, edited (changed since Carla wrote it), savedText}
+    const rStatus = (html) => { $('reportStatus').innerHTML = html||''; };
+    function reportCard(text){
+      const c = noteContext().client;
+      if(!draft) draft = {id:uidGen(), ts:Date.now(), client:c ? c.name : '', savedText:null};
+      draft.text = text; draft.edited = false;
+      add('<div class="label">Your draft incident report is ready.</div><button class="btn small primary" data-r="open">Check and edit report</button>', 'bot', 'report')
+        .addEventListener('click', e=>{ if(e.target.closest('button')) showReport(); });
+      showReport();
+    }
+    function showReport(){
+      if(!draft) return;
+      $('reportText').value = draft.text;
+      $('reportNote').hidden = !draft.client; $('reportNote').disabled=false;
+      $('reportNote').textContent = draft.client ? 'Save to '+draft.client+'’s notes' : 'Save to notes';
+      driveButton();
+      if(draft.savedText==null) rStatus(RIC() ? 'Saves in the Files app, in iCloud Drive › Case Note Keeper › Incident reports.' : gOn ? 'Saves as a Google Doc in the “Incident reports” folder inside “Case Note Keeper” in your Google Drive.' : 'To save to Google Drive, connect it first on the History tab. You can still copy or email the report.');
+      $('reportView').hidden=false; $('reportText').scrollTop=0;
+    }
+    function RIC(){ const C=window.Capacitor; return !gOn && !!(C && C.getPlatform && C.getPlatform()==='ios'); }
+    function driveButton(){
+      const b=$('reportDrive'), saved = draft && draft.savedText!=null;
+      b.disabled = saved && draft.savedText===$('reportText').value.trim();
+      const where = RIC() ? 'iCloud Drive' : 'Google Drive';
+      b.textContent = !saved ? 'Save to '+where : b.disabled ? 'Saved to '+where : 'Save changes to '+where;
+    }
+    $('reportText').addEventListener('input', ()=>{ if(!draft) return; draft.text=$('reportText').value; draft.edited=true; driveButton(); });
+    $('reportBack').addEventListener('click', ()=>{ $('reportView').hidden=true; $('chatText').placeholder='Tell Carla what to change, or type more…'; });
+    $('reportDrive').addEventListener('click', async ()=>{
+      const v=$('reportText').value.trim(); if(!draft || !v) return;
+      if(RIC()){
+        const b=$('reportDrive'); b.disabled=true; b.textContent='Saving…';
+        try{
+          const C=window.Capacitor, IC=(C.Plugins&&C.Plugins.ICloudBackup)||C.registerPlugin('ICloudBackup');
+          const d=new Date(draft.ts||Date.now()), p2=n=>String(n).padStart(2,'0');
+          const when=`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${d.getHours()%12||12}.${p2(d.getMinutes())} ${d.getHours()<12?'AM':'PM'}`;
+          const files=ls.get('iReports',{});
+          const r=await IC.saveReport({name:'Incident report - '+(draft.client?String(draft.client).slice(0,80)+' - ':'')+when, text:v, old:files[draft.id]||''});
+          files[draft.id]=r.file; ls.set('iReports',files);
+          draft.savedText=v; driveButton();
+          rStatus('Saved. Find it in the Files app: iCloud Drive › Case Note Keeper › Incident reports › “'+esc(r.file)+'”.');
+          toast('Incident report saved to iCloud Drive');
+        }catch(err){
+          b.disabled=false; driveButton();
+          rStatus(err && err.message ? esc(err.message)+' Your report is still here, and you can copy or email it.' : 'Not saved. Tap Save again. Your report is still here.');
+        }
+        return;
+      }
+      if(!gOn){ rStatus('Google Drive isn’t connected yet. Copy or email the report for now, then tap Connect Google Drive on the History tab.'); return; }
+      const b=$('reportDrive'); b.disabled=true; b.textContent='Saving…';
+      try{
+        const r = await gReport({id:draft.id, client:draft.client, ts:draft.ts, text:v});
+        if(!r.url){ b.disabled=false; driveButton(); rStatus('Your Google Drive script needs updating before it can save incident reports. Copy or email the report for now.'); return; }
+        draft.savedText=v; driveButton();
+        rStatus('Saved to the “Incident reports” folder in Google Drive. <a href="'+esc(r.url)+'" target="_blank" rel="noopener">Open it</a>');
+        toast('Incident report saved to Google Drive');
+      }catch(err){
+        b.disabled=false; driveButton();
+        rStatus(err && err.status===403 ? 'Google Drive said no. Tap Disconnect, then Connect Google Drive again on the History tab.' : 'Not saved. Check your signal and tap Save again. Your report is still here.');
+      }
+    });
+    $('reportCopy').addEventListener('click', async ()=>{
+      const v=$('reportText').value.trim(); if(!v) return;
+      try{ await navigator.clipboard.writeText(v); toast('Report copied'); }
+      catch(err){ $('reportText').focus(); $('reportText').select(); toast('Press and hold in the report to copy it'); }
+    });
+    $('reportEmail').addEventListener('click', ()=>{
+      const v=$('reportText').value.trim(); if(!v) return;
+      location.href='mailto:?subject='+encodeURIComponent('Incident report')+'&body='+encodeURIComponent(v);
+    });
+    $('reportNote').addEventListener('click', async ()=>{
+      const v=$('reportText').value.trim(), b=$('reportNote'), c=draft && clients.find(x=>x.name===draft.client);
+      if(!v || !c) return;
+      const n={id:uidGen(),clientId:c.id,clientName:c.name,text:v,createdAt:Date.now(),editedAt:null};
+      b.disabled=true;
+      try{ await store.putNote(n); notes=[n,...notes].sort((a,b)=>b.createdAt-a.createdAt); render(); b.textContent='Saved to '+c.name+'’s notes'; toast('Report saved to '+c.name+'’s notes'); }
+      catch(err){ b.disabled=false; toast('Not saved. Try again.'); }
+    });
     function add(text, who, cls){ const d=document.createElement('div'); d.className='msg '+who+(cls?' '+cls:''); if(who==='me') d.textContent=text; else d.innerHTML=text; log().appendChild(d); log().scrollTop=log().scrollHeight; return d; }
     function say(html, cls){ const t=add('…', 'bot', 'typing'); setTimeout(()=>{ t.classList.remove('typing'); t.innerHTML=html; if(cls) t.classList.add(cls); log().scrollTop=log().scrollHeight; Talk.heard(t.textContent); }, 650); }
     function feeling(t){ for(const [re,f] of FEELINGS) if(re.test(t)) return f; return null; }
@@ -527,12 +722,37 @@ html.locked .wrap{visibility:hidden}
       }catch{}
     }
     document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && !$('debrief').hidden) awake(true); });
-    async function open(){
+    async function open(asReport){
+      asReport = asReport===true && !!AI_URL;
+      if(asReport && !Plan.allows('report')) return Plan.upsell('report');
+      if(!asReport && AI_URL && !Plan.allows('chat')) return Plan.upsell('chat');
       awake(true);
-      stage=0; told=false; incidentTold=false; listenAt=0; history=[]; stopBreathing(); log().innerHTML=''; $('chatText').value='';
+      chatId = uidGen();
+      stage=0; told=false; incidentTold=false; listenAt=0; history=[]; reportMode=asReport; reportIntro=asReport; $('chatReport').hidden=true;
+      draft=null; $('reportView').hidden=true; $('finishAsk').hidden=true; $('chatText').placeholder='Type or tap the keyboard microphone and talk…'; stopBreathing(); log().innerHTML=''; $('chatText').value='';
       if(AI_URL) $('debriefNote').textContent=NOTE_AI;
       $('debrief').hidden=false;
       const voice = await Talk.start();
+      if(asReport){
+        const c = clients.find(x=>x.id===selected), ctx = noteContext();
+        // There's already a case note for today (saved or not yet saved): Carla reads it and goes straight to her questions.
+        if(ctx.text){
+          reportIntro=false;
+          add(linkify('Hi, I’m Carla, your AI assistant. Let’s write an incident report together.\n\nI’ve read today’s notes for '+c.name+' (without their name), so I’ll ask about anything the report still needs, one question at a time. Say “skip” for anything you don’t know, or “write it now” at any time.'), 'bot');
+          const now = new Date();
+          askClaude('I need to write an incident report. Today is '+fmtDate.format(now)+', '+fmtTime.format(now)+'. What happened is in my case notes below. '
+            + 'Please do not ask me to tell you what happened again. Say in one short sentence what you understand happened, then ask your first question.'
+            + '\n\n<case_notes>\n'+ctx.text+'\n</case_notes>');
+          if(!voice) setTimeout(()=>$('chatText').focus(), 300);
+          return;
+        }
+        say('Hi, I’m Carla, your AI assistant. Let’s write an incident report together.\n\n'
+          + (c ? 'I’ll use today’s notes for '+esc(c.name)+' too, without their name. ' : 'Tip: pick the client on the Log screen first and I can use today’s notes too. ')
+          + 'Tell me what happened, in your own words. Then I’ll ask you some questions, one at a time, so the report covers everything it needs. Say “skip” for anything you don’t know. When we’re done you can check and edit the report, then save it to Google Drive.'
+          + (voice ? ' I’m listening. Tap Stop if you’d rather type.' : ''));
+        if(!voice) setTimeout(()=>$('chatText').focus(), 300);
+        return;
+      }
       say('Hi, I’m Carla, your AI debrief companion.\n\nThis is a private space to offload after a hard session. Nothing is saved, and there’s no need to use names. '
         + (voice ? 'Just tell me what happened. I’m listening. Tap Stop if you’d rather type.' : 'Tell me what happened, or tap Talk and just speak.'));
       if(!voice) setTimeout(()=>$('chatText').focus(), 300);
@@ -543,20 +763,112 @@ html.locked .wrap{visibility:hidden}
       const res = await fetch(AI_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action:'speak', device:deviceId, text})});
       const r = await res.json(); return r.audio || null;
     }
-    function close(){ awake(false); Talk.stop(); stopBreathing(); history=[]; log().innerHTML=''; $('chatText').value=''; $('debrief').hidden=true; }
+    const unsaved = () => draft && draft.savedText!==draft.text.trim();
+    function finish(){ if(unsaved()){ $('finishAsk').hidden=false; return; } close(); }
+    function close(){ awake(false); draft=null; $('reportView').hidden=true; $('finishAsk').hidden=true; Talk.stop(); stopBreathing(); history=[]; log().innerHTML=''; $('chatText').value=''; $('debrief').hidden=true; }
     function userSays(v){
       add(v,'me');
+      // Started from the Log screen's incident report button: the first message also carries the date and today's notes.
+      if(AI_URL && reportIntro){
+        reportIntro=false; const ctx=noteContext(), now=new Date(), nm=ctx.client && ctx.client.name.trim();
+        askClaude('I need to write an incident report. Today is '+fmtDate.format(now)+', '+fmtTime.format(now)+'. What happened: '+(nm ? v.split(nm).join('the client') : v)
+          + (ctx.text ? '\n\n<case_notes>\n'+ctx.text+'\n</case_notes>' : ''));
+        return;
+      }
+      // If they changed the draft themselves, Carla gets their version so any further changes build on it.
+      if(AI_URL && draft && draft.edited){ draft.edited=false; askClaude('Here is my edited version of the report:\n<report>\n'+draft.text.trim()+'\n</report>\n\n'+v); return; }
       if(AI_URL) askClaude(v); else reply(v);
     }
 
-    $('debriefBtn').addEventListener('click', open);
-    $('debriefDone').addEventListener('click', close);
+    $('debriefBtn').addEventListener('click', ()=>open(false));
+    $('reportBtn').addEventListener('click', ()=>open(true));
+    $('debriefDone').addEventListener('click', finish);
+    $('finishYes').addEventListener('click', close);
+    $('finishNo').addEventListener('click', ()=>{ $('finishAsk').hidden=true; showReport(); });
+    $('chatReport').addEventListener('click', startReport);
+    log().addEventListener('click', e=>{ const b=e.target.closest('[data-pro]'); if(b) Plan.upsell(b.dataset.pro); });
     $('chatHelp').addEventListener('click', ()=>say('You don’t have to handle this alone. These are free and confidential:\n'+LINES+'\n\nA GP can also set up a mental health plan for subsidised counselling.'));
     $('chatBreathe').addEventListener('click', ()=>{ say('Let’s slow things down. Follow the circle: in for 4, hold for 4, out for 4, hold for 4. Three rounds.'); setTimeout(breathe, 900); });
     $('chatForm').addEventListener('submit', e=>{ e.preventDefault(); const v=$('chatText').value.trim(); if(!v) return; $('chatText').value=''; userSays(v); });
     $('chatText').addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('chatForm').requestSubmit(); } });
     Talk.init(userSays); if(CLOUD_VOICE) Talk.useVoice(voiceFor);
     return {open, close};
+  })();
+
+  /* ---------- Free and Pro plans ---------- */
+  // Free: unlimited notes and Dictate, 20 Tidy ups and 3 Carla chats a month, no incident reports.
+  // Pro (A$3 a month in Australia, US$3 elsewhere): unlimited Tidy ups, more Carla, incident reports. Founding members get Pro free for a year.
+  // The Carla script keeps the real count and has the final say; the app keeps a copy to show and to check first.
+  // Until the script knows about plans (no reply yet), nothing is blocked.
+  const Plan = (()=>{
+    let info = ls.get('plan', null), why = 'see';
+    const ai = () => window.CNK_AI;
+    const post = body => fetch(ai().url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({device:ai().device()},body))}).then(r=>r.json());
+    const pro = () => !!info && info.plan==='pro';
+    const fmtUntil = d => { try{ return new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'long',year:'numeric'}).format(new Date(d+'T12:00:00')); }catch(e){ return d; } };
+    const nextMonth = () => { const d=new Date(); return new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'long'}).format(new Date(d.getFullYear(), d.getMonth()+1, 1)); };
+    const left = (used, limit) => Math.max(0, (limit||0)-(used||0));
+    function usage(){
+      if(!info) return '';
+      if(pro()) return info.founder ? 'Thanks for being founding member number '+info.founder+'. Pro is free for you'+(info.until ? ' until '+fmtUntil(info.until) : '')+'.'
+        : info.test ? 'Pro is switched on for testing on this phone.' : info.until ? 'Pro is paid up until '+fmtUntil(info.until)+'.' : '';
+      return 'This month you have '+left(info.tidyUsed,info.tidyLimit)+' of '+info.tidyLimit+' Tidy ups and '+left(info.chatsUsed,info.chatLimit)+' of '+info.chatLimit+' chats with Carla left. They start again on '+nextMonth()+'.';
+    }
+    function show(){
+      document.documentElement.classList.toggle('is-pro', pro());
+      $('planPanel').hidden = !info;
+      if(!info) return;
+      $('planTitle').textContent = pro() ? 'Your plan: Pro ✓' : 'Your plan: Free';
+      $('planStatus').textContent = pro() ? usage() : usage()+' Incident reports are part of Pro.';
+      $('planBtn').textContent = pro() ? 'Pro details' : 'See Pro';
+      $('proUsage').textContent = usage();
+      $('proBuy').hidden = pro();
+      $('proTestHint').textContent = info.test ? 'Pro is on for testing. Type your test code to switch back to Free.' : 'Type your test code to switch Pro on for this phone.';
+      $('proTestBtn').textContent = info.test ? 'Switch back to Free' : 'Switch Pro on';
+    }
+    function update(r){ if(r && r.plan){ info=r; ls.set('plan',r); show(); } }
+    async function refresh(){ if(!ai() || navigator.onLine===false) return; try{ const r=await post({action:'plan'}); if(r.plan) update(r); }catch(e){} }
+    function allows(what){
+      if(!info || pro()) return true;
+      if(what==='report') return false;
+      if(what==='tidy') return (info.tidyUsed||0) < info.tidyLimit;
+      if(what==='chat') return (info.chatsUsed||0) < info.chatLimit;
+      return true;
+    }
+    const WHY = {
+      report: 'Incident reports are part of Pro. Carla asks the right questions and writes the report for you to check.',
+      tidy: 'You’ve used this month’s 20 free Tidy ups. You can still type and Dictate as many notes as you like.',
+      chat: 'You’ve used this month’s 3 free chats with Carla. Need to talk to someone now? Call Lifeline on <a href="tel:131114">13 11 14</a> (24 hours), or <a href="tel:000">000</a> in an emergency.'
+    };
+    function upsell(reason){
+      why = reason || 'see';
+      $('proWhy').hidden = !WHY[why]; $('proWhy').innerHTML = WHY[why] || '';
+      $('proBuyNote').hidden = true; $('proCode').value = '';
+      show(); $('proScreen').hidden = false;
+      refresh();
+    }
+    // Price: A$3 a month for phones set to an Australian time zone, US$3 everywhere else.
+    const PRICE = (()=>{ try{ return /^Australia\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'A$3 a month' : 'US$3 a month'; }catch(e){ return 'US$3 a month'; } })();
+    $('proPrice').textContent = PRICE; $('proBuy').textContent = 'Upgrade to Pro: '+PRICE;
+    $('proClose').addEventListener('click', ()=>{ $('proScreen').hidden = true; });
+    $('planBtn').addEventListener('click', ()=>upsell('see'));
+    // Real payments come with the Google Play and App Store versions (their own billing). The web app can't take payment.
+    $('proBuy').addEventListener('click', ()=>{ $('proBuyNote').hidden = false; });
+    $('proTestBtn').addEventListener('click', async ()=>{
+      const code = $('proCode').value.trim(), b = $('proTestBtn');
+      if(!ai()){ toast('Pro needs the Carla AI script.'); return; }
+      if(!code){ toast('Type your test code first'); $('proCode').focus(); return; }
+      b.disabled = true;
+      try{
+        const r = await post({action:'testpro', code, on: !(info && info.test)});
+        if(r.plan){ update(r); toast(pro() ? 'Pro is on for this phone' : 'Back to Free on this phone'); if(pro() && why!=='see') $('proScreen').hidden = true; }
+        else toast(r.error==='wrong_code' ? 'That test code isn’t right' : r.error==='no_test_code' ? 'Add PRO_TEST_CODE to the Carla script first' : 'Couldn’t switch Pro ('+(r.error||'no reply')+'). Is the new Carla script deployed?');
+      }catch(e){ toast('Couldn’t reach the Carla script (check your signal)'); }
+      finally{ b.disabled = false; }
+    });
+    show(); refresh();
+    document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') refresh(); });
+    return {allows, upsell, update, refresh, isPro: pro};
   })();
 
   function showTab(t){
@@ -736,16 +1048,19 @@ html.locked .wrap{visibility:hidden}
   $('tidyNote').addEventListener('click',async()=>{
     const ai=window.CNK_AI, box=$('noteText'), b=$('tidyNote');
     if(!ai || tidying) return;
+    if(!Plan.allows('tidy')){ Plan.upsell('tidy'); return; }
     if($('recBtn').classList.contains('on')) $('recBtn').click();   // finish dictating first
     const text=box.value.trim();
     if(!text){ toast('Nothing to tidy yet'); return; }
     if(navigator.onLine===false){ toast('Tidy up needs signal. Try again when you’re back online.'); return; }
     tidying=true; b.disabled=true; b.textContent='Tidying…';
     try{
-      const res=await fetch(ai.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'tidy',device:ai.device()||'',text})});
+      const res=await fetch(ai.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'tidy',device:ai.device()||'',text,plan:1})});
       const d=await res.json().catch(()=>null);
+      if(d && d.plan) Plan.update(d.plan);
       const t=(d && typeof d.text==='string') ? d.text.trim() : '';
-      if(box.value.trim()!==text){ toast('You changed the note while it was tidying, so it was left as it is.'); }
+      if(d && d.error==='free_limit') Plan.upsell('tidy');
+      else if(box.value.trim()!==text){ toast('You changed the note while it was tidying, so it was left as it is.'); }
       else if(t && t.length>text.length*0.4 && t.length<text.length*1.6+40){
         tidyBefore=box.value; box.value=t; box.dispatchEvent(new Event('input')); $('tidyUndo').hidden=false;
       } else {
@@ -1283,6 +1598,47 @@ const SR = DictationNative ? AndroidSR : IosNSR ? IosSR : (window.SpeechRecognit
       else gStatus(`Could not reach Google Drive${failed.status?` (error ${failed.status})`:''}. Notes will back up next time you open the app with signal.`);
       if(gAgain){ gAgain=false; gSoon(); }
     }
+  }
+
+  // Incident reports: one Google Doc each, in an "Incident reports" folder inside the Case Note Keeper folder.
+  // Saving the same report again (after editing) replaces its Doc. Same layout as the web app's Drive script.
+  const DOC_MIME = 'application/vnd.google-apps.document', REPORTS_NAME = 'Incident reports';
+  async function gUpload(method, url, meta, html, retried){
+    const tok = await gToken(false), b = 'cnk' + Date.now().toString(36);
+    const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n${html}\r\n--${b}--`;
+    const res = await fetch(url, {method, headers:{Authorization:'Bearer '+tok, 'Content-Type':'multipart/related; boundary='+b}, body});
+    if(res.status===401 && !retried){ gTok=null; await GD.clearToken({token:tok}).catch(()=>{}); return gUpload(method, url, meta, html, true); }
+    if(!res.ok){ const e=new Error('http_'+res.status); e.status=res.status; throw e; }
+    return res.json();
+  }
+  function gReportHtml(text){
+    const lines = String(text).replace(/\r/g,'').split('\n');
+    let first = true;
+    return lines.map(l=>{
+      const t = l.trim().replace(/^#+\s*/,'').replace(/^\*\*(.+)\*\*:?$/,'$1');
+      if(!t) return '<p></p>';
+      if(first){ first=false; return '<h1>'+esc(t)+'</h1>'; }
+      if(/[A-Z]/.test(t) && t===t.toUpperCase() && t.length<=80) return '<h2>'+esc(t)+'</h2>';
+      return '<p>'+esc(t)+'</p>';
+    }).join('');
+  }
+  async function gReport(r){
+    if(!gOn) throw new Error('not_connected');
+    const folder = await gFolder();
+    let sub = ls.get('gReportsFolder', null);
+    if(!(await gMeta(sub))){
+      sub = await gFind(REPORTS_NAME, FOLDER_MIME, folder) || (await gApi('POST', `${DRIVE}?fields=id`, {name:REPORTS_NAME, mimeType:FOLDER_MIME, parents:[folder]})).id;
+      ls.set('gReportsFolder', sub);
+    }
+    const d = new Date(r.ts || Date.now()), p2 = n => String(n).padStart(2,'0');
+    const when = `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${d.getHours()%12||12}.${p2(d.getMinutes())} ${d.getHours()<12?'AM':'PM'}`;
+    const name = 'Incident report - ' + (r.client ? String(r.client).slice(0,80) + ' - ' : '') + when;
+    const docs = ls.get('gReports', {}), old = docs[r.id];
+    const f = await gUpload('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink',
+      {name, mimeType:DOC_MIME, parents:[sub]}, gReportHtml(r.text));
+    docs[r.id] = f.id; ls.set('gReports', docs);
+    if(old && old!==f.id) gApi('PATCH', `${DRIVE}/${old}`, {trashed:true}).catch(()=>{}); // the earlier version of this report
+    return {url: f.webViewLink || ('https://docs.google.com/document/d/'+f.id+'/edit'), name};
   }
 
   async function gConnect(){

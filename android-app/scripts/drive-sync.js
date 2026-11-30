@@ -141,6 +141,47 @@
     }
   }
 
+  // Incident reports: one Google Doc each, in an "Incident reports" folder inside the Case Note Keeper folder.
+  // Saving the same report again (after editing) replaces its Doc. Same layout as the web app's Drive script.
+  const DOC_MIME = 'application/vnd.google-apps.document', REPORTS_NAME = 'Incident reports';
+  async function gUpload(method, url, meta, html, retried){
+    const tok = await gToken(false), b = 'cnk' + Date.now().toString(36);
+    const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n${html}\r\n--${b}--`;
+    const res = await fetch(url, {method, headers:{Authorization:'Bearer '+tok, 'Content-Type':'multipart/related; boundary='+b}, body});
+    if(res.status===401 && !retried){ gTok=null; await GD.clearToken({token:tok}).catch(()=>{}); return gUpload(method, url, meta, html, true); }
+    if(!res.ok){ const e=new Error('http_'+res.status); e.status=res.status; throw e; }
+    return res.json();
+  }
+  function gReportHtml(text){
+    const lines = String(text).replace(/\r/g,'').split('\n');
+    let first = true;
+    return lines.map(l=>{
+      const t = l.trim().replace(/^#+\s*/,'').replace(/^\*\*(.+)\*\*:?$/,'$1');
+      if(!t) return '<p></p>';
+      if(first){ first=false; return '<h1>'+esc(t)+'</h1>'; }
+      if(/[A-Z]/.test(t) && t===t.toUpperCase() && t.length<=80) return '<h2>'+esc(t)+'</h2>';
+      return '<p>'+esc(t)+'</p>';
+    }).join('');
+  }
+  async function gReport(r){
+    if(!gOn) throw new Error('not_connected');
+    const folder = await gFolder();
+    let sub = ls.get('gReportsFolder', null);
+    if(!(await gMeta(sub))){
+      sub = await gFind(REPORTS_NAME, FOLDER_MIME, folder) || (await gApi('POST', `${DRIVE}?fields=id`, {name:REPORTS_NAME, mimeType:FOLDER_MIME, parents:[folder]})).id;
+      ls.set('gReportsFolder', sub);
+    }
+    const d = new Date(r.ts || Date.now()), p2 = n => String(n).padStart(2,'0');
+    const when = `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${d.getHours()%12||12}.${p2(d.getMinutes())} ${d.getHours()<12?'AM':'PM'}`;
+    const name = 'Incident report - ' + (r.client ? String(r.client).slice(0,80) + ' - ' : '') + when;
+    const docs = ls.get('gReports', {}), old = docs[r.id];
+    const f = await gUpload('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink',
+      {name, mimeType:DOC_MIME, parents:[sub]}, gReportHtml(r.text));
+    docs[r.id] = f.id; ls.set('gReports', docs);
+    if(old && old!==f.id) gApi('PATCH', `${DRIVE}/${old}`, {trashed:true}).catch(()=>{}); // the earlier version of this report
+    return {url: f.webViewLink || ('https://docs.google.com/document/d/'+f.id+'/edit'), name};
+  }
+
   async function gConnect(){
     $('gConnect').disabled = true; $('gWelcome').hidden = true; ls.set('gAsked', true);
     gStatus('Opening Google sign-in…');

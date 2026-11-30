@@ -12,7 +12,8 @@ public class ICloudBackupPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "ICloudBackup"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "load", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "load", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "saveReport", returnType: CAPPluginReturnPromise)
     ]
 
     static let containerID = "iCloud.com.shoalhavenindependence.casenotes"
@@ -76,6 +77,40 @@ public class ICloudBackupPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
             } catch {
                 call.reject("The iCloud backup didn't save: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Saves an incident report as a text file in iCloud Drive › Case Note Keeper › Incident reports.
+    /// {name, text, old}: "old" is the file name of an earlier save of the same report, which is replaced. Returns {file}.
+    @objc func saveReport(_ call: CAPPluginCall) {
+        let name = call.getString("name") ?? "Incident report"
+        let text = call.getString("text") ?? ""
+        let old = call.getString("old") ?? ""
+        queue.async {
+            guard let docs = self.folder() else { call.reject(Self.offMessage); return }
+            let dir = docs.appendingPathComponent("Incident reports", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                var safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t")).joined(separator: "-")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                while safe.hasPrefix(".") { safe.removeFirst() }
+                if safe.isEmpty { safe = "Incident report" }
+                var file = safe + ".txt"
+                var i = 2
+                while file != old && FileManager.default.fileExists(atPath: dir.appendingPathComponent(file).path) {
+                    file = safe + " (\(i)).txt"; i += 1
+                }
+                try self.write(text, to: dir.appendingPathComponent(file))
+                if !old.isEmpty && old != file && !old.contains("/") {
+                    let url = dir.appendingPathComponent(old)
+                    NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: nil) { u in
+                        try? FileManager.default.removeItem(at: u)
+                    }
+                }
+                call.resolve(["file": file])
+            } catch {
+                call.reject("The report didn't save to iCloud Drive: \(error.localizedDescription).")
             }
         }
     }
