@@ -118,7 +118,12 @@ a.btn{text-decoration:none;display:inline-block;text-align:center}
 .btn.report-btn{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .msg.report{max-width:100%;width:100%;display:flex;flex-direction:column;gap:8px;white-space:normal;border:1.5px solid var(--accent)}
 .msg.report .label{color:var(--muted)}
-.msg.report textarea{min-height:320px;font-size:.95rem}
+.msg.report .btn.primary{flex:none}
+.report-view{z-index:35}
+.report-view textarea{flex:1;min-height:200px;resize:none;font-size:.95rem}
+.report-view .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.report-view .hint{margin:0}
+.report-view .hint a{color:inherit;font-weight:700}
 .chat-input{display:flex;gap:8px;align-items:flex-end}
 .chat-input textarea{flex:1;resize:none;min-height:48px;max-height:140px}
 .chat-input .btn{flex:none}
@@ -283,6 +288,7 @@ html.locked .wrap{visibility:hidden}
       <div><h2 id="debriefTitle">Carla</h2><p class="hint" id="debriefNote">Private. Nothing you type here leaves your phone or is saved.</p></div>
       <button class="btn small" id="debriefDone">Finish</button>
     </div>
+    <div class="row" id="finishAsk" hidden><span class="confirm">Your incident report isn’t saved yet. Close anyway? <button class="btn small danger" id="finishYes">Close</button><button class="btn small" id="finishNo">Keep</button></span></div>
     <div class="chat-log" id="chatLog" aria-live="polite"></div>
     <div class="chat-tools">
       <button class="btn small" id="chatBreathe">Breathing exercise</button>
@@ -295,6 +301,22 @@ html.locked .wrap{visibility:hidden}
       <button class="btn rec" id="chatTalk" type="button" hidden>🎤 Talk</button>
       <button class="btn primary" id="chatSend" type="submit">Send</button>
     </form>
+  </div>
+</div>
+<div class="chat report-view" id="reportView" hidden role="dialog" aria-modal="true" aria-labelledby="reportViewTitle">
+  <div class="chatbox">
+    <div class="chat-head">
+      <div><h2 id="reportViewTitle">Your incident report</h2><p class="hint">Check it and change anything that isn’t right. It isn’t saved until you tap Save.</p></div>
+      <button class="btn small" id="reportBack">‹ Back to Carla</button>
+    </div>
+    <textarea id="reportText" aria-label="Incident report"></textarea>
+    <p class="hint" id="reportStatus" aria-live="polite"></p>
+    <div class="row"><button class="btn primary" id="reportDrive">Save to Google Drive</button></div>
+    <div class="row">
+      <button class="btn small" id="reportCopy">Copy</button>
+      <button class="btn small" id="reportEmail">Email</button>
+      <button class="btn small" id="reportNote" hidden>Save to notes</button>
+    </div>
   </div>
 </div>
 <div class="lock" id="lockScreen" hidden role="dialog" aria-modal="true" aria-labelledby="lockTitle">
@@ -471,7 +493,8 @@ html.locked .wrap{visibility:hidden}
         if(m){ reportCard(m[1].trim()); if(after) add(linkify(after), 'bot'); }
         log().scrollTop=log().scrollHeight;
         const spoken=[before, after].filter(Boolean).join(' ');
-        Talk.heard(spoken || 'Here’s your incident report to check.', CLOUD_VOICE ? r.audio : null);
+        // With the report on screen to edit, stop listening so talking nearby isn't sent to Carla.
+        if(m) Talk.stop(); else Talk.heard(spoken, CLOUD_VOICE ? r.audio : null);
         if(!reportMode && /incident report/i.test(r.text)) $('chatReport').hidden=false;
       }catch(e){
         t.remove();
@@ -500,28 +523,65 @@ html.locked .wrap{visibility:hidden}
       askClaude('Please help me write an incident report for this. Today is '+fmtDate.format(now)+', '+fmtTime.format(now)+'.'
         + (ctx.text ? '\n\n<case_notes>\n'+ctx.text+'\n</case_notes>' : ''));
     }
+    // The draft report: shown on its own screen to check, edit, then save to the Incident reports folder in Google Drive.
+    let draft=null; // {id, text, ts, client, edited (changed since Carla wrote it), savedText}
+    const rStatus = (html) => { $('reportStatus').innerHTML = html||''; };
     function reportCard(text){
-      const ctx = noteContext(), c = ctx.client;
-      const d = add('<div class="label">Incident report: check and edit</div><textarea aria-label="Incident report"></textarea>'
-        + '<div class="row"><button class="btn small" data-r="copy">Copy</button><button class="btn small" data-r="email">Email</button>'
-        + (c ? `<button class="btn small" data-r="save">Save to ${esc(c.name)}’s notes</button>` : '') + '</div>', 'bot', 'report');
-      const box = d.querySelector('textarea'); box.value = text;
-      d.addEventListener('click', async e=>{
-        const b = e.target.closest('button'); if(!b) return;
-        const v = box.value.trim(); if(!v) return;
-        if(b.dataset.r==='copy'){
-          try{ await navigator.clipboard.writeText(v); toast('Report copied'); }
-          catch(err){ box.focus(); box.select(); toast('Press and hold in the report to copy it'); }
-        }else if(b.dataset.r==='email'){
-          location.href='mailto:?subject='+encodeURIComponent('Incident report')+'&body='+encodeURIComponent(v);
-        }else if(b.dataset.r==='save' && c){
-          const n={id:uidGen(),clientId:c.id,clientName:c.name,text:v,createdAt:Date.now(),editedAt:null};
-          b.disabled=true;
-          try{ await store.putNote(n); notes=[n,...notes].sort((a,b)=>b.createdAt-a.createdAt); render(); b.textContent='Saved to '+c.name+'’s notes'; toast('Report saved to '+c.name+'’s notes'); }
-          catch(err){ b.disabled=false; toast('Not saved. Try again.'); }
-        }
-      });
+      const c = noteContext().client;
+      if(!draft) draft = {id:uidGen(), ts:Date.now(), client:c ? c.name : '', savedText:null};
+      draft.text = text; draft.edited = false;
+      add('<div class="label">Your draft incident report is ready.</div><button class="btn small primary" data-r="open">Check and edit report</button>', 'bot', 'report')
+        .addEventListener('click', e=>{ if(e.target.closest('button')) showReport(); });
+      showReport();
     }
+    function showReport(){
+      if(!draft) return;
+      $('reportText').value = draft.text;
+      $('reportNote').hidden = !draft.client; $('reportNote').disabled=false;
+      $('reportNote').textContent = draft.client ? 'Save to '+draft.client+'’s notes' : 'Save to notes';
+      driveButton();
+      if(draft.savedText==null) rStatus(drive ? 'Saves as a Google Doc in the “Incident reports” folder in your Google Drive.' : 'To save to Google Drive, connect it first on the History tab. You can still copy or email the report.');
+      $('reportView').hidden=false; $('reportText').scrollTop=0;
+    }
+    function driveButton(){
+      const b=$('reportDrive'), saved = draft && draft.savedText!=null;
+      b.disabled = saved && draft.savedText===$('reportText').value.trim();
+      b.textContent = !saved ? 'Save to Google Drive' : b.disabled ? 'Saved to Google Drive' : 'Save changes to Google Drive';
+    }
+    $('reportText').addEventListener('input', ()=>{ if(!draft) return; draft.text=$('reportText').value; draft.edited=true; driveButton(); });
+    $('reportBack').addEventListener('click', ()=>{ $('reportView').hidden=true; $('chatText').placeholder='Tell Carla what to change, or type more…'; });
+    $('reportDrive').addEventListener('click', async ()=>{
+      const v=$('reportText').value.trim(); if(!draft || !v) return;
+      if(!drive){ rStatus('Google Drive isn’t connected yet. Copy or email the report for now, then connect Google Drive on the History tab (“Back up notes to Google Drive”).'); return; }
+      const b=$('reportDrive'); b.disabled=true; b.textContent='Saving…';
+      try{
+        const r = await callDrive(drive, {action:'report', report:{id:draft.id, client:draft.client, ts:draft.ts, text:v}});
+        if(!r.url){ b.disabled=false; driveButton(); rStatus('Your Google Drive script needs updating before it can save incident reports. Copy or email the report for now.'); return; }
+        draft.savedText=v; driveButton();
+        rStatus('Saved to the “Incident reports” folder in Google Drive. <a href="'+esc(r.url)+'" target="_blank" rel="noopener">Open it</a>');
+        toast('Incident report saved to Google Drive');
+      }catch(err){
+        b.disabled=false; driveButton();
+        rStatus(err && err.message==='wrong_secret' ? 'Google Drive turned down the secret word. Check it on the History tab.' : 'Not saved. Check your signal and tap Save again. Your report is still here.');
+      }
+    });
+    $('reportCopy').addEventListener('click', async ()=>{
+      const v=$('reportText').value.trim(); if(!v) return;
+      try{ await navigator.clipboard.writeText(v); toast('Report copied'); }
+      catch(err){ $('reportText').focus(); $('reportText').select(); toast('Press and hold in the report to copy it'); }
+    });
+    $('reportEmail').addEventListener('click', ()=>{
+      const v=$('reportText').value.trim(); if(!v) return;
+      location.href='mailto:?subject='+encodeURIComponent('Incident report')+'&body='+encodeURIComponent(v);
+    });
+    $('reportNote').addEventListener('click', async ()=>{
+      const v=$('reportText').value.trim(), b=$('reportNote'), c=draft && clients.find(x=>x.name===draft.client);
+      if(!v || !c) return;
+      const n={id:uidGen(),clientId:c.id,clientName:c.name,text:v,createdAt:Date.now(),editedAt:null};
+      b.disabled=true;
+      try{ await store.putNote(n); notes=[n,...notes].sort((a,b)=>b.createdAt-a.createdAt); render(); b.textContent='Saved to '+c.name+'’s notes'; toast('Report saved to '+c.name+'’s notes'); }
+      catch(err){ b.disabled=false; toast('Not saved. Try again.'); }
+    });
     function add(text, who, cls){ const d=document.createElement('div'); d.className='msg '+who+(cls?' '+cls:''); if(who==='me') d.textContent=text; else d.innerHTML=text; log().appendChild(d); log().scrollTop=log().scrollHeight; return d; }
     function say(html, cls){ const t=add('…', 'bot', 'typing'); setTimeout(()=>{ t.classList.remove('typing'); t.innerHTML=html; if(cls) t.classList.add(cls); log().scrollTop=log().scrollHeight; Talk.heard(t.textContent); }, 650); }
     function feeling(t){ for(const [re,f] of FEELINGS) if(re.test(t)) return f; return null; }
@@ -550,7 +610,8 @@ html.locked .wrap{visibility:hidden}
     }
     async function open(asReport){
       asReport = asReport===true && !!AI_URL;
-      stage=0; told=false; incidentTold=false; listenAt=0; history=[]; reportMode=asReport; reportIntro=asReport; $('chatReport').hidden=true; stopBreathing(); log().innerHTML=''; $('chatText').value='';
+      stage=0; told=false; incidentTold=false; listenAt=0; history=[]; reportMode=asReport; reportIntro=asReport; $('chatReport').hidden=true;
+      draft=null; $('reportView').hidden=true; $('finishAsk').hidden=true; $('chatText').placeholder='Type or tap the keyboard microphone and talk…'; stopBreathing(); log().innerHTML=''; $('chatText').value='';
       if(AI_URL) $('debriefNote').textContent=NOTE_AI;
       $('debrief').hidden=false;
       const voice = await Talk.start();
@@ -558,7 +619,7 @@ html.locked .wrap{visibility:hidden}
         const c = clients.find(x=>x.id===selected);
         say('Hi, I’m Carla, your AI assistant. Let’s write an incident report together.\n\n'
           + (c ? 'I’ll use today’s notes for '+esc(c.name)+' too, without their name. ' : 'Tip: pick the client on the Log screen first and I can use today’s notes too. ')
-          + 'Tell me what happened, in your own words. I’ll ask about anything missing, then give you a report to check.'
+          + 'Tell me what happened, in your own words. Then I’ll ask you some questions, one at a time, so the report covers everything it needs. Say “skip” for anything you don’t know. When we’re done you can check and edit the report, then save it to Google Drive.'
           + (voice ? ' I’m listening. Tap Stop if you’d rather type.' : ''));
         if(!voice) setTimeout(()=>$('chatText').focus(), 300);
         return;
@@ -573,7 +634,9 @@ html.locked .wrap{visibility:hidden}
       const res = await fetch(AI_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action:'speak', device:deviceId, text})});
       const r = await res.json(); return r.audio || null;
     }
-    function close(){ Talk.stop(); stopBreathing(); history=[]; log().innerHTML=''; $('chatText').value=''; $('debrief').hidden=true; }
+    const unsaved = () => draft && draft.savedText!==draft.text.trim();
+    function finish(){ if(unsaved()){ $('finishAsk').hidden=false; return; } close(); }
+    function close(){ draft=null; $('reportView').hidden=true; $('finishAsk').hidden=true; Talk.stop(); stopBreathing(); history=[]; log().innerHTML=''; $('chatText').value=''; $('debrief').hidden=true; }
     function userSays(v){
       add(v,'me');
       // Started from the Log screen's incident report button: the first message also carries the date and today's notes.
@@ -583,12 +646,16 @@ html.locked .wrap{visibility:hidden}
           + (ctx.text ? '\n\n<case_notes>\n'+ctx.text+'\n</case_notes>' : ''));
         return;
       }
+      // If they changed the draft themselves, Carla gets their version so any further changes build on it.
+      if(AI_URL && draft && draft.edited){ draft.edited=false; askClaude('Here is my edited version of the report:\n<report>\n'+draft.text.trim()+'\n</report>\n\n'+v); return; }
       if(AI_URL) askClaude(v); else reply(v);
     }
 
     $('debriefBtn').addEventListener('click', ()=>open(false));
     $('reportBtn').addEventListener('click', ()=>open(true));
-    $('debriefDone').addEventListener('click', close);
+    $('debriefDone').addEventListener('click', finish);
+    $('finishYes').addEventListener('click', close);
+    $('finishNo').addEventListener('click', ()=>{ $('finishAsk').hidden=true; showReport(); });
     $('chatReport').addEventListener('click', startReport);
     $('chatHelp').addEventListener('click', ()=>say('You don’t have to handle this alone. These are free and confidential:\n'+LINES+'\n\nA GP can also set up a mental health plan for subsidised counselling.'));
     $('chatBreathe').addEventListener('click', ()=>{ say('Let’s slow things down. Follow the circle: in for 4, hold for 4, out for 4, hold for 4. Three rounds.'); setTimeout(breathe, 900); });
