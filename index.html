@@ -672,7 +672,18 @@ html.is-pro .pro-tag{display:none}
       $('debrief').hidden=false;
       const voice = await Talk.start();
       if(asReport){
-        const c = clients.find(x=>x.id===selected);
+        const c = clients.find(x=>x.id===selected), ctx = noteContext();
+        // There's already a case note for today (saved or not yet saved): Carla reads it and goes straight to her questions.
+        if(ctx.text){
+          reportIntro=false;
+          add(linkify('Hi, I’m Carla, your AI assistant. Let’s write an incident report together.\n\nI’ve read today’s notes for '+c.name+' (without their name), so I’ll ask about anything the report still needs, one question at a time. Say “skip” for anything you don’t know, or “write it now” at any time.'), 'bot');
+          const now = new Date();
+          askClaude('I need to write an incident report. Today is '+fmtDate.format(now)+', '+fmtTime.format(now)+'. What happened is in my case notes below. '
+            + 'Please do not ask me to tell you what happened again. Say in one short sentence what you understand happened, then ask your first question.'
+            + '\n\n<case_notes>\n'+ctx.text+'\n</case_notes>');
+          if(!voice) setTimeout(()=>$('chatText').focus(), 300);
+          return;
+        }
         say('Hi, I’m Carla, your AI assistant. Let’s write an incident report together.\n\n'
           + (c ? 'I’ll use today’s notes for '+esc(c.name)+' too, without their name. ' : 'Tip: pick the client on the Log screen first and I can use today’s notes too. ')
           + 'Tell me what happened, in your own words. Then I’ll ask you some questions, one at a time, so the report covers everything it needs. Say “skip” for anything you don’t know. When we’re done you can check and edit the report, then save it to Google Drive.'
