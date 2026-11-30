@@ -334,7 +334,7 @@ html.is-pro .pro-tag{display:none}
       </div>
       <div class="plan pro">
         <h3>Pro</h3>
-        <span class="price">US$3 a month</span>
+        <span class="price" id="proPrice">US$3 a month</span>
         <ul><li>Everything in Free</li><li>Unlimited Tidy ups</li><li>More chats with Carla</li><li>📝 Incident reports written with Carla</li></ul>
       </div>
     </div>
@@ -735,7 +735,7 @@ html.is-pro .pro-tag{display:none}
 
   /* ---------- Free and Pro plans ---------- */
   // Free: unlimited notes and Dictate, 20 Tidy ups and 3 Carla chats a month, no incident reports.
-  // Pro (US$3 a month): unlimited Tidy ups, more Carla, incident reports. Founding members get Pro free for a year.
+  // Pro (A$3 a month in Australia, US$3 elsewhere): unlimited Tidy ups, more Carla, incident reports. Founding members get Pro free for a year.
   // The Carla script keeps the real count and has the final say; the app keeps a copy to show and to check first.
   // Until the script knows about plans (no reply yet), nothing is blocked.
   const Plan = (()=>{
@@ -785,6 +785,9 @@ html.is-pro .pro-tag{display:none}
       show(); $('proScreen').hidden = false;
       refresh();
     }
+    // Price: A$3 a month for phones set to an Australian time zone, US$3 everywhere else.
+    const PRICE = (()=>{ try{ return /^Australia\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'A$3 a month' : 'US$3 a month'; }catch(e){ return 'US$3 a month'; } })();
+    $('proPrice').textContent = PRICE; $('proBuy').textContent = 'Upgrade to Pro: '+PRICE;
     $('proClose').addEventListener('click', ()=>{ $('proScreen').hidden = true; });
     $('planBtn').addEventListener('click', ()=>upsell('see'));
     // Real payments come with the Google Play and App Store versions (their own billing). The web app can't take payment.
