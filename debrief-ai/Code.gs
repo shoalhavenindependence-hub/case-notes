@@ -212,6 +212,7 @@ function tidy_(device, text, plans) {
     const dCount = Number(props.getProperty(dKey) || 0), tCount = Number(props.getProperty(tKey) || 0);
     if (dCount >= DAILY_LIMIT_ALL || tCount >= TIDY_MONTHLY_LIMIT) return {error: 'limit'};
     if (plans && tCount >= FREE_TIDY_LIMIT && !isPro_(device)) return {error: 'free_limit'};
+    if (!dCount) dropOldDays_(props, dKey);  // first use today: clear earlier days' counters
     props.setProperty(dKey, String(dCount + 1));
     props.setProperty(tKey, String(tCount + 1));
   } finally {
@@ -279,6 +280,7 @@ function underLimits_(device) {
     const dKey = 'day_' + day, mKey = 'm_' + month + '_' + device;
     const dCount = Number(props.getProperty(dKey) || 0), mCount = Number(props.getProperty(mKey) || 0);
     if (dCount >= DAILY_LIMIT_ALL || mCount >= MONTHLY_LIMIT) return false;
+    if (!dCount) dropOldDays_(props, dKey);  // first use today: clear earlier days' counters
     props.setProperty(dKey, String(dCount + 1));
     props.setProperty(mKey, String(mCount + 1));
     return true;
@@ -387,4 +389,9 @@ function testPro_(device, code, on) {
   if (code.trim().toLowerCase() !== want.toLowerCase()) return {error: 'wrong_code'};
   if (on) props.setProperty('pro_' + device, 'test'); else props.deleteProperty('pro_' + device);
   return planInfo_(device);
+}
+
+/** Deletes the daily counters from earlier days, so Script Properties stays short enough to edit. */
+function dropOldDays_(props, keep) {
+  Object.keys(props.getProperties()).forEach(k => { if (k.indexOf('day_') === 0 && k !== keep) props.deleteProperty(k); });
 }
