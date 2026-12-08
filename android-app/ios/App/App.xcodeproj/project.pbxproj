@@ -20,6 +20,7 @@
 		C0DE00000000000000000003 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000004 /* MainViewController.swift */; };
 		C0DE00000000000000000005 /* GoogleDrivePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000006 /* GoogleDrivePlugin.swift */; };
 		C0DE00000000000000000011 /* ICloudBackupPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000012 /* ICloudBackupPlugin.swift */; };
+		C0DE00000000000000000014 /* ProPurchasePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00000000000000000015 /* ProPurchasePlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +41,7 @@
 		C0DE00000000000000000004 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		C0DE00000000000000000006 /* GoogleDrivePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDrivePlugin.swift; sourceTree = "<group>"; };
 		C0DE00000000000000000012 /* ICloudBackupPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ICloudBackupPlugin.swift; sourceTree = "<group>"; };
+		C0DE00000000000000000015 /* ProPurchasePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProPurchasePlugin.swift; sourceTree = "<group>"; };
 		C0DE00000000000000000013 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -89,6 +91,7 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				C0DE00000000000000000006 /* GoogleDrivePlugin.swift */,
 				C0DE00000000000000000012 /* ICloudBackupPlugin.swift */,
+				C0DE00000000000000000015 /* ProPurchasePlugin.swift */,
 				C0DE00000000000000000013 /* App.entitlements */,
 				C0DE00000000000000000004 /* MainViewController.swift */,
 				C0DE00000000000000000002 /* AppLockPlugin.swift */,
@@ -230,6 +233,7 @@
 				9582B6852FE996820072D4E8 /* SceneDelegate.swift in Sources */,
 				C0DE00000000000000000005 /* GoogleDrivePlugin.swift in Sources */,
 				C0DE00000000000000000011 /* ICloudBackupPlugin.swift in Sources */,
+				C0DE00000000000000000014 /* ProPurchasePlugin.swift in Sources */,
 				C0DE00000000000000000003 /* MainViewController.swift in Sources */,
 				C0DE00000000000000000001 /* AppLockPlugin.swift in Sources */,
 			);

@@ -279,6 +279,61 @@ sub("rStatus(err && err.message==='wrong_secret' ? 'Google Drive turned down the
 sub("Paying for Pro isn’t switched on yet. It’s coming soon in the Google Play and App Store versions of Case Note Keeper.",
     "Paying for Pro isn’t switched on yet. It’s coming soon in an update.")
 
+# --- iPhone: buy Pro with an App Store subscription (ProPurchasePlugin.swift, StoreKit 2) ---
+# Apple rule 3.1.1: no unlock codes on iPhone, so the Testing box is hidden there. The Carla script
+# (action 'iap') turns Pro on for this phone until the subscription period ends.
+sub('<div class="pad" style="margin-top:8px">\n      <div class="label">Testing</div>',
+    '<div class="pad" style="margin-top:8px" id="proTestPad">\n      <div class="label">Testing</div>')
+sub('    <p class="hint" id="proBuyNote" hidden>', """    <div id="iosSub" hidden>
+      <p class="hint" id="iosSubTerms">Case Note Keeper Pro is a monthly subscription for <span class="iosPrice">A$1.99</span> a month. Payment is charged to your Apple ID. It renews automatically each month unless you cancel at least 24 hours before the end of the month. Cancel any time in the Settings app: tap your name, then Subscriptions.</p>
+      <p class="hint"><a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener">Terms of Use</a> · <a href="https://shoalhavenindependence-hub.github.io/case-notes/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>
+      <button class="btn small" id="iosRestore">Restore purchases</button>
+    </div>
+    <p class="hint" id="proBuyNote" hidden>""")
+sub("    $('proBuy').addEventListener('click', ()=>{ $('proBuyNote').hidden = false; });", r"""    const IAP = (()=>{ const C=window.Capacitor; if(!(C && C.getPlatform && C.getPlatform()==='ios')) return null; return (C.Plugins&&C.Plugins.ProPurchase)||C.registerPlugin('ProPurchase'); })();
+    const PRO_ID = 'com.shoalhavenindependence.casenotes.pro.monthly';
+    // Tells the Carla script about an App Store subscription, so Pro limits apply there too.
+    async function sendPro(t, quiet){
+      if(!t || !t.jws || !ai()) return false;
+      const key = String(t.jws).slice(-48);
+      if(quiet && ls.get('iapSent','')===key) return true;
+      try{
+        const r = await post({action:'iap', jws:t.jws});
+        if(r.plan){ update(r); ls.set('iapSent', key); return true; }
+        if(!quiet) toast(r.error==='used' ? 'This subscription is already on 3 other phones.' : 'Couldn’t switch Pro on ('+(r.error||'no reply')+'). Please tap Restore purchases.');
+      }catch(e){ if(!quiet) toast('Paid, but couldn’t reach Case Note Keeper to switch Pro on. Check your signal and tap Restore purchases.'); }
+      return false;
+    }
+    if(IAP){
+      $('proTestPad').hidden = true; $('iosSub').hidden = false;
+      const setPrice = p => { $('proPrice').textContent = p+' a month'; $('proBuy').textContent = 'Upgrade to Pro: '+p+' a month'; document.querySelectorAll('.iosPrice').forEach(e=>e.textContent=p); };
+      setPrice(ls.get('iapPrice','A$1.99'));
+      IAP.product({id:PRO_ID}).then(r=>{ if(r && r.price){ ls.set('iapPrice', r.price); setPrice(r.price); } }).catch(()=>{});
+      const check = () => IAP.current({id:PRO_ID}).then(t=>sendPro(t, true)).catch(()=>{});
+      check(); Promise.resolve(IAP.addListener('changed', check)).catch(()=>{});
+      document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') check(); });
+      $('proBuy').addEventListener('click', async ()=>{
+        if(!ai()){ toast('Pro needs the Carla AI script.'); return; }
+        const b=$('proBuy'); b.disabled=true;
+        try{
+          const r = await IAP.buy({id:PRO_ID});
+          if(r.status==='ok'){ if(await sendPro(r)){ toast('Thanks! You’re on Pro now.'); if(why!=='see') $('proScreen').hidden = true; } }
+          else if(r.status==='pending') toast('Waiting for the purchase to be approved. Pro switches on once it is.');
+        }catch(e){ toast(e && e.message ? e.message : 'The purchase didn’t go through. Please try again.'); }
+        finally{ b.disabled=false; }
+      });
+      $('iosRestore').addEventListener('click', async ()=>{
+        const b=$('iosRestore'); b.disabled=true;
+        try{
+          const t = await IAP.restore({id:PRO_ID});
+          if(t && t.jws){ if(await sendPro(t)) toast('Pro restored on this phone'); }
+          else toast('No Pro subscription found for this Apple ID.');
+        }catch(e){ toast('Couldn’t reach the App Store. Check your signal and try again.'); }
+        finally{ b.disabled=false; }
+      });
+    }
+    else $('proBuy').addEventListener('click', ()=>{ $('proBuyNote').hidden = false; });""")
+
 # --- founding members: badge under the tabs, and the Carla script's URL ---
 s = s.replace("__FOUNDER_URL__", FOUNDER_URL)
 sub('  <div id="storeBanner" class="banner" hidden></div>', '  <div id="storeBanner" class="banner" hidden></div>\n  <p class="trial founder" id="founderNote" hidden></p>')

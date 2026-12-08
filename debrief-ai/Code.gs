@@ -18,6 +18,7 @@
  *   Free: FREE_TIDY_LIMIT Tidy ups and FREE_CHAT_LIMIT Carla chats a month, no incident reports.
  *   Pro: unlimited Tidy ups (up to TIDY_MONTHLY_LIMIT), Carla up to MONTHLY_LIMIT messages, incident reports.
  *   A phone is Pro if it is a founding member (free for one year) or has a pro_<device> property.
+ *   iPhone: buying the App Store subscription sets pro_<device> to the end of the paid month (action 'iap').
  *   For testing, add Script Property PRO_TEST_CODE = a word of your choice. Typing that word in the
  *   app's "Upgrade to Pro" screen switches Pro on for that phone (and off again).
  */
@@ -108,6 +109,7 @@ function doPost(e) {
     if (req.action === 'founder') return out_(founder_(device, String(req.platform || '')));
     if (req.action === 'plan') return out_(device ? planInfo_(device) : {error: 'bad_request'});
     if (req.action === 'testpro') return out_(testPro_(device, String(req.code || ''), req.on !== false));
+    if (req.action === 'iap') return out_(applePro_(device, String(req.jws || '')));
     if (req.action === 'speak') {
       const say = String(req.text || '').slice(0, 1500);
       if (!device || !say) return out_({error: 'bad_request'});
@@ -388,6 +390,43 @@ function testPro_(device, code, on) {
   if (!want) return {error: 'no_test_code'};
   if (code.trim().toLowerCase() !== want.toLowerCase()) return {error: 'wrong_code'};
   if (on) props.setProperty('pro_' + device, 'test'); else props.deleteProperty('pro_' + device);
+  return planInfo_(device);
+}
+
+// iPhone: Pro bought as an App Store subscription. The app sends the transaction Apple signed (checked by
+// StoreKit on the phone); Pro is on for this phone until the paid month ends. Renewals send a new one.
+// One subscription can switch Pro on for up to IAP_PHONES phones.
+const IAP_BUNDLE = 'com.shoalhavenindependence.casenotes';
+const IAP_PRODUCTS = ['com.shoalhavenindependence.casenotes.pro.monthly'];
+const IAP_PHONES = 3;
+function applePro_(device, jws) {
+  const parts = jws.split('.');
+  if (!device || parts.length !== 3) return {error: 'bad_request'};
+  let t;
+  try {
+    let b = parts[1]; while (b.length % 4) b += '=';
+    t = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(b)).getDataAsString());
+  } catch (err) { return {error: 'bad_request'}; }
+  if (t.bundleId !== IAP_BUNDLE || IAP_PRODUCTS.indexOf(t.productId) < 0) return {error: 'wrong_product'};
+  if (t.revocationDate) return {error: 'refunded'};
+  if (!t.expiresDate || Number(t.expiresDate) < Date.now()) return {error: 'expired'};
+  const props = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(5000);
+  try {
+    const key = 'iap_' + String(t.originalTransactionId || t.transactionId);
+    const phones = (props.getProperty(key) || '').split(',').filter(String);
+    if (phones.indexOf(device) < 0) {
+      if (phones.length >= IAP_PHONES) return {error: 'used'};
+      phones.push(device);
+      props.setProperty(key, phones.join(','));
+    }
+    const until = Utilities.formatDate(new Date(Number(t.expiresDate)), 'Australia/Sydney', 'yyyy-MM-dd');
+    const now = props.getProperty('pro_' + device);
+    if (now !== 'test' && !(now && now > until)) props.setProperty('pro_' + device, until);
+  } finally {
+    lock.releaseLock();
+  }
   return planInfo_(device);
 }
 
